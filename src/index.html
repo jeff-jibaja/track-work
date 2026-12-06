@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Today · Workspace</title>
+  <base href="./">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <!-- No remote content: only local assets (file: covers the packaged app),
+       plus HTTP(S) for the AI providers. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: blob: data:; font-src 'self' file: data:; connect-src 'self' http: https:; object-src 'none'; base-uri 'none'">
+  <meta name="description" content="A calm daily workspace board: plan the day, track progress and ship.">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+</head>
+<body>
+  <!-- Paint the persisted palette before anything renders (no theme flash). -->
+  <script src="theme-boot.js"></script>
+  <app-root></app-root>
+</body>
+</html>
