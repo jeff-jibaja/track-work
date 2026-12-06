@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "node20",
+    "target": "ES2022",
+    "types": [
+      "node"
+    ],
+    "outDir": "electron/dist",
+    "rootDir": "electron",
+    "sourceMap": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "electron/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "src"
+  ]
+}
