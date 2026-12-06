@@ -1,0 +1,31 @@
+# electron-builder packaging config. See docs/spec.md §3 for the desktop stack.
+appId: com.trackwork.app
+# MUST match app.setName('TrackWork') in electron/main.ts: safeStorage encrypts
+# userData/key.bin (SQLCipher password) against the app identity.
+productName: TrackWork
+# Keep separate from Angular's dist/ build output.
+directories:
+  output: release
+files:
+  - electron/dist/**
+  - dist/**
+  - package.json
+# @journeyapps/sqlcipher is a native .node addon: must live outside the asar.
+# It is N-API (node-addon-api), so no Electron rebuild is needed (npmRebuild).
+asarUnpack:
+  - node_modules/@journeyapps/sqlcipher/**
+npmRebuild: false
+mac:
+  # Unsigned build: users must right-click -> Open on first launch (Gatekeeper).
+  identity: null
+  target:
+    - dmg
+    - zip
+  category: public.app-category.productivity
+win:
+  target:
+    - nsis
+linux:
+  target:
+    - AppImage
+  category: Utility
