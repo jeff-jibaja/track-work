@@ -204,7 +204,7 @@ En orden sugerido de impacto/esfuerzo:
 12. **Sugerir tareas con IA a nivel de proyecto/subproyecto** — HU-018, ✅ hecho (conversación de aclaraciones, contexto de notas consolidadas sin secretos, panel de revisión).
 13. **Importar tareas desde Excel/CSV con plantilla descargable** (tareas + subtareas, todo-o-nada, proyecto activo) — HU-020, ✅ hecho.
 14. **Modo de medición por proyecto (puntos u horas)** — HU-021, ✅ hecho (unidad exclusiva, horas en pasos de 0.5, schema v3, sin conversión de datos).
-15. **Agente ejecutor de tareas/subtareas** (delegación a CLI: Claude Code/OpenCode, fases analizar→planificar→ejecutar→resumir, feedback previo y por sesión reanudable) — HU-022, 🟡 **Fase 1 ✅** (config + headless + resumen/cierre); Fases 2–3 pendientes (sesión reanudable, plan→subtareas, streaming). Solo desktop.
+15. **Agente ejecutor de tareas/subtareas** (delegación a CLI: Claude Code/OpenCode, fases analizar→planificar→ejecutar→resumir, feedback previo y por sesión reanudable) — HU-022, ✅ **hecho (Fases 1–3)**. Solo desktop.
 
 ### Fuera de alcance (iteración actual)
 
