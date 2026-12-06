@@ -28,6 +28,7 @@ import { PanelDirective } from '../panel/panel.directive';
     <dialog
       #dialog
       class="modal"
+      closedby="any"
       [class.modal--wide]="wide()"
       (cancel)="onCancel($event)"
       (click)="onBackdrop($event)"

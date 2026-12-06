@@ -22,6 +22,16 @@
   background: var(--overlay);
   backdrop-filter: blur(6px) saturate(120%);
   -webkit-backdrop-filter: blur(6px) saturate(120%);
+  /* Modern Web Guidance (mandatory): without these, scrolling gestures over
+     the backdrop chain to the page behind the open dialog. */
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Modern Web Guidance (mandatory): stops scroll gestures inside the dialog
+   chaining to the page behind it. */
+.modal:modal {
+  overscroll-behavior: contain;
 }
 
 .modal[open] {

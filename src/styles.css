@@ -5,6 +5,14 @@
 
 @import './styles/themes.css';
 
+/* Modern Web Guidance: theme-adaptive native UI.
+   scrollbar-color resolves via each theme's color-scheme (light-dark()),
+   so dark theme gets dark scrollbars without extra rules. */
+html {
+  accent-color: var(--accent);
+  scrollbar-color: light-dark(#828a85, #5f6a63) transparent;
+}
+
 :root {
   --radius-xl: 36px;
   --radius-lg: 26px;
