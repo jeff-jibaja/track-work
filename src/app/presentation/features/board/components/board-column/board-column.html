@@ -1,0 +1,23 @@
+<section class="column" appPanel>
+  <header class="column__header">
+    <h2 class="column__title">{{ column().label }}</h2>
+    <div class="column__meta">
+      <span class="column__points">{{ column().points | points:unit() }}</span>
+      <app-count-badge [value]="column().count" [label]="column().label + ' tasks'" />
+    </div>
+  </header>
+
+  <div class="column__body" [attr.data-drop-zone]="column().id">
+    <ng-content />
+    @if (empty()) {
+      <app-empty-state [label]="emptyLabel()" />
+    }
+  </div>
+
+  @if (canAdd()) {
+    <button appButton variant="dark" block type="button" (click)="addTask.emit()">
+      <app-icon name="plus" [size]="12" [weight]="2.1" />
+      Add task
+    </button>
+  }
+</section>

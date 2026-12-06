@@ -1,0 +1,127 @@
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid rgba(124, 58, 237, 0.2);
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(124, 58, 237, 0.06),
+    color-mix(in srgb, var(--glass) 70%, transparent)
+  );
+}
+
+.suggestions__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.suggestions__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  background: rgba(124, 58, 237, 0.14);
+  color: #6d28d9;
+}
+
+.suggestions__heading {
+  min-width: 0;
+}
+
+.suggestions__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.suggestions__subtitle {
+  margin: 1px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.suggestions__status {
+  margin: 0;
+  padding: 6px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.suggestions__error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(180, 35, 24, 0.07);
+  color: #b42318;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.suggestions__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--glass) 62%, transparent);
+  cursor: pointer;
+}
+
+.suggestion:hover {
+  background: color-mix(in srgb, var(--glass) 90%, transparent);
+}
+
+.suggestion__check {
+  margin: 2px 0 0;
+  accent-color: #6d28d9;
+}
+
+.suggestion__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.suggestion__name {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.suggestion__meta {
+  color: var(--muted);
+  font-size: 10.5px;
+  text-transform: capitalize;
+  font-variant-numeric: tabular-nums;
+}
+
+.suggestions__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.suggestions__primary {
+  display: flex;
+  gap: 5px;
+}

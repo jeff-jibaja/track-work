@@ -1,0 +1,55 @@
+.move {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.move__copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.move__options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.move__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.move__option:has(input:checked) {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--tint) 4%, transparent);
+}
+
+.move__option input {
+  accent-color: var(--ink);
+}
+
+.move__tag {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.move__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

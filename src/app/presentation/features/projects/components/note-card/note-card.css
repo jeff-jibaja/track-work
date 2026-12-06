@@ -1,0 +1,280 @@
+:host {
+  display: block;
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 15px 11px;
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-solid) 82%, var(--glass));
+}
+
+.note__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.note__kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tint) 7%, transparent);
+  color: var(--ink-2);
+}
+
+.note[data-kind='secret'] .note__kind {
+  background: color-mix(in srgb, #db2777 15%, transparent);
+  color: color-mix(in srgb, #db2777 78%, var(--category-mix));
+}
+
+.note[data-kind='image'] .note__kind {
+  background: color-mix(in srgb, #2563eb 15%, transparent);
+  color: color-mix(in srgb, #2563eb 78%, var(--category-mix));
+}
+
+.note[data-kind='document'] .note__kind {
+  background: color-mix(in srgb, #0f9d58 16%, transparent);
+  color: color-mix(in srgb, #0f9d58 78%, var(--category-mix));
+}
+
+.note__title {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.note__origin {
+  flex: none;
+  align-self: center;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.note__body {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note__secret {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
+}
+
+.note__value {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.note__tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.note__image {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  border-radius: 11px;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
+}
+
+.note__document {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--tint) 5%, transparent);
+  color: var(--ink-2);
+}
+
+.note__document-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.note__filename {
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note__size {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.note__download {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    opacity 0.18s,
+    transform 0.18s;
+}
+
+.note__download:hover {
+  opacity: 0.86;
+}
+
+.note__download:active {
+  transform: scale(0.96);
+}
+
+.note__download:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.note__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.note__time {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rendered Markdown (HU-016) */
+.note__body--source {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 7%, transparent);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.markdown-body p {
+  margin: 0 0 0.45em;
+}
+
+.markdown-body p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin: 0.4em 0 0.3em;
+  line-height: 1.25;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0 0 0.45em;
+  padding-left: 1.3em;
+}
+
+.markdown-body li.task-list-item {
+  list-style: none;
+  margin-left: -1.1em;
+}
+
+.markdown-body input.task-list-item-checkbox {
+  margin-right: 0.4em;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.markdown-body code {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.92em;
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.markdown-body pre {
+  margin: 0 0 0.45em;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+  overflow-x: auto;
+}
+
+.markdown-body pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-body blockquote {
+  margin: 0 0 0.45em;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid color-mix(in srgb, var(--tint) 26%, transparent);
+  color: var(--ink-2);
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0 0 0.45em;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid color-mix(in srgb, var(--tint) 20%, transparent);
+  padding: 3px 8px;
+  text-align: left;
+}
+
+.markdown-body hr {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--tint) 20%, transparent);
+  margin: 0.6em 0;
+}
+
+.markdown-body a {
+  color: inherit;
+}

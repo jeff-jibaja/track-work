@@ -1,0 +1,165 @@
+<nav class="sidebar" appPanel aria-label="Projects">
+  <header class="sidebar__header">
+    <div>
+      <p class="sidebar__kicker">Workspace</p>
+      <h2 class="sidebar__title">Projects</h2>
+    </div>
+    <app-count-badge [value]="projects().length" label="projects" />
+  </header>
+
+  <ul class="sidebar__list">
+    @for (row of rows(); track row.summary.project.id) {
+      <li
+        class="project"
+        [class.project--active]="row.summary.project.id === activeId()"
+        [style.margin-left.rem]="treeIndent(row.depth)"
+      >
+        <div class="project__top">
+          @if (row.hasChildren) {
+            <button
+              type="button"
+              class="project__toggle"
+              [attr.aria-expanded]="row.expanded"
+              [attr.aria-label]="
+                (row.expanded ? 'Collapse ' : 'Expand ') + row.summary.project.title
+              "
+              (click)="toggle(row.summary.project.id)"
+            >
+              <app-icon
+                name="chevron"
+                [size]="12"
+                [weight]="2.2"
+                [class.project__chevron--open]="row.expanded"
+              />
+            </button>
+          } @else {
+            <span class="project__toggle-spacer" aria-hidden="true"></span>
+          }
+
+          <div class="project__content">
+            <button
+              type="button"
+              class="project__select"
+              [attr.aria-current]="row.summary.project.id === activeId() ? 'true' : null"
+              (click)="selected.emit(row.summary.project.id)"
+            >
+              <span class="project__row">
+                <span class="project__title">{{ row.summary.project.title }}</span>
+                <span class="project__percent">{{ row.summary.percent }}%</span>
+              </span>
+              <span class="project__meta">
+                {{ row.summary.tasks }}
+                {{ row.summary.tasks === 1 ? 'task' : 'tasks' }} ·
+                {{ row.summary.points | points:unitOf(row.summary.project) }}
+              </span>
+              <span class="project__bar" aria-hidden="true">
+                <span class="project__fill" [style.width.%]="row.summary.percent"></span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="project__footer">
+          <div
+            class="project__indicators"
+            role="group"
+            [attr.aria-label]="'Notes and files for ' + row.summary.project.title"
+          >
+            @if (row.noteCount) {
+              <button
+                type="button"
+                class="project__indicator"
+                [attr.aria-label]="
+                  'Open ' +
+                  row.noteCount +
+                  ' ' +
+                  (row.noteCount === 1 ? 'note' : 'notes') +
+                  ' for ' +
+                  row.summary.project.title
+                "
+                [title]="row.noteCount + (row.noteCount === 1 ? ' note' : ' notes')"
+                (click)="notesRequested.emit({ projectId: row.summary.project.id, filter: 'all' })"
+              >
+                <app-icon name="note" [size]="12" />
+                <span>{{ row.noteCount }}</span>
+              </button>
+            }
+            @if (row.fileCount) {
+              <button
+                type="button"
+                class="project__indicator"
+                [attr.aria-label]="
+                  'Open ' +
+                  row.fileCount +
+                  ' file ' +
+                  (row.fileCount === 1 ? 'attachment' : 'attachments') +
+                  ' for ' +
+                  row.summary.project.title
+                "
+                [title]="
+                  row.fileCount + (row.fileCount === 1 ? ' file attachment' : ' file attachments')
+                "
+                (click)="
+                  notesRequested.emit({ projectId: row.summary.project.id, filter: 'files' })
+                "
+              >
+                <app-icon name="paperclip" [size]="12" />
+                <span>{{ row.fileCount }}</span>
+              </button>
+            }
+          </div>
+
+          <span class="project__actions">
+            <button
+              appIconButton
+              icon="plus"
+              [label]="'New subproject of ' + row.summary.project.title"
+              class="project__sub"
+              (click)="subprojectRequested.emit(row.summary.project.id)"
+            ></button>
+            <button
+              appIconButton
+              icon="trash"
+              [label]="'Delete ' + row.summary.project.title"
+              class="project__delete"
+              (click)="deleteRequested.emit(row.summary.project.id)"
+            ></button>
+          </span>
+        </div>
+      </li>
+    } @empty {
+      <li class="sidebar__empty">No projects yet. Create your first one.</li>
+    }
+  </ul>
+
+  <footer class="sidebar__footer">
+    <app-sync-button class="sidebar__sync" />
+    <app-celebration-settings class="sidebar__celebrations" />
+    <button appButton variant="ghost" block type="button" (click)="createRequested.emit()">
+      <app-icon name="plus" [size]="12" [weight]="2.1" />
+      New project
+    </button>
+    <input
+      #importBackupFile
+      type="file"
+      hidden
+      accept=".json,application/json"
+      (change)="importBackup($event)"
+    >
+    <button appButton variant="ghost" block type="button" (click)="exportBackup()">
+      <app-icon name="download" [size]="13" />
+      Export backup
+    </button>
+    <button appButton variant="ghost" block type="button" (click)="importBackupFile.click()">
+      <app-icon name="upload" [size]="13" />
+      Import backup
+    </button>
+    <button appButton variant="ghost" block type="button" (click)="settingsRequested.emit()">
+      <app-icon name="settings" [size]="13" />
+      AI settings
+    </button>
+    @if (backupStatus(); as status) {
+      <p class="sidebar__status" role="status">{{ status }}</p>
+    }
+  </footer>
+</nav>

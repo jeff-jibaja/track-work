@@ -1,0 +1,41 @@
+:host {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:host(:hover) {
+  background: color-mix(in srgb, var(--tint) 12%, transparent);
+  color: var(--ink);
+}
+
+:host(:active) {
+  transform: scale(0.92);
+}
+
+:host(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+:host(.ui-icon-button--accent) {
+  background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
+  color: color-mix(in srgb, var(--accent-ink) 75%, transparent);
+}
+
+:host(.ui-icon-button--accent:hover) {
+  background: color-mix(in srgb, var(--accent-ink) 16%, transparent);
+  color: var(--accent-ink);
+}

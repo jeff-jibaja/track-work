@@ -1,0 +1,330 @@
+:host {
+  display: block;
+  }
+
+.subtask {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--hair);
+  border-left: 3px solid var(--category-color);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--glass) 70%, transparent);
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+
+.subtask--done {
+  background: color-mix(in srgb, var(--glass) 40%, transparent);
+}
+
+/* Done must be unmistakable: strong strike over an explicitly dimmed title. */
+.subtask--done .subtask__title {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, var(--ink) 65%, transparent);
+}
+
+.subtask--done .subtask__status {
+  border-color: color-mix(in srgb, #0f9d58 45%, transparent);
+  background: color-mix(in srgb, #0f9d58 14%, transparent);
+  color: #0b7a44;
+}
+
+/* HU-015 completion celebration: transform/opacity only, no layout shift. */
+.subtask--celebrating {
+  animation: subtask-flash 0.3s var(--ease);
+}
+
+.subtask--celebrating .subtask__status {
+  animation: subtask-pop 0.15s var(--ease);
+}
+
+/* Progressive strikethrough drawn over the title while celebrating. */
+.subtask--celebrating .subtask__title::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto 0;
+  height: 1.5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--tint) 45%, var(--muted));
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: subtask-strike 0.25s var(--ease) forwards;
+  pointer-events: none;
+}
+
+@keyframes subtask-pop {
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes subtask-strike {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes subtask-flash {
+  40% {
+    border-left-color: color-mix(in srgb, var(--category-color) 60%, white);
+    box-shadow: inset 3px 0 12px -2px color-mix(in srgb, var(--category-color) 70%, transparent);
+  }
+}
+
+/* Reduced motion is gated in TS (CelebrationsStore); this class is inert. */
+
+/* Blocked rows keep the category colour but get an amber, dashed edge. */
+.subtask--blocked {
+  border-left: 3px dashed #f59e0b;
+  background: color-mix(in srgb, #f59e0b 6%, color-mix(in srgb, var(--glass) 70%, transparent));
+}
+
+.subtask__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.subtask__status {
+  flex: none;
+  max-width: 118px;
+  margin-top: 1px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--category-color) 38%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--category-color) 9%, transparent);
+  color: color-mix(in srgb, var(--category-color) 78%, var(--category-mix));
+  font: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+/* Per-status feedback on the control itself (HU-006 fix): the pill the user
+   interacts with shows the chosen state immediately, even before reading the
+   row-level cues. Semantic status colours stay constant across themes. */
+.subtask__status[data-status='done'] {
+  border-color: color-mix(in srgb, #0f9d58 45%, transparent);
+  background: color-mix(in srgb, #0f9d58 14%, transparent);
+  color: #0b7a44;
+}
+
+.subtask__status[data-status='in-progress'] {
+  border-color: color-mix(in srgb, #1d4ed8 40%, transparent);
+  background: color-mix(in srgb, #1d4ed8 10%, transparent);
+  color: #1d4ed8;
+}
+
+.subtask__status[data-status='blocked'] {
+  border-color: color-mix(in srgb, #f59e0b 50%, transparent);
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #b45309;
+}
+
+.subtask__status:focus-visible {
+  outline: 2px solid var(--category-color);
+  outline-offset: 2px;
+}
+
+.subtask__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.subtask__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.subtask__priority {
+  flex: none;
+  color: var(--category-color);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.subtask__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  position: relative;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.subtask__points {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.subtask__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.subtask__category {
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--category-color) 38%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--category-color) 9%, transparent);
+  color: color-mix(in srgb, var(--category-color) 78%, var(--category-mix));
+  font: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.subtask__category:focus-visible {
+  outline: 2px solid var(--category-color);
+  outline-offset: 2px;
+}
+
+.subtask__dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.subtask__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0;
+  max-width: 128px;
+}
+
+.subtask__actions :disabled {
+  opacity: 0.28;
+}
+
+.subtask__files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-left: 25px;
+}
+
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 240px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
+  color: var(--ink-2);
+}
+
+.file-chip--linked {
+  background: rgba(29, 78, 216, 0.08);
+  color: #1d4ed8;
+}
+
+.file-chip__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 3px 3px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.file-chip__name:hover {
+  text-decoration: underline;
+}
+
+.file-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.file-chip__remove:hover {
+  opacity: 1;
+  background: var(--hair);
+}
+
+.subtask__file-action {
+  padding-inline: 8px;
+  font-size: 10.5px;
+}
+
+.subtask__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.subtask__select {
+  max-width: 170px;
+  padding: 3px 6px;
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--glass) 80%, transparent);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.subtask__error {
+  margin: 0;
+  padding-left: 25px;
+  color: #b42318;
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .subtask__actions {
+    max-width: none;
+  }
+
+  .subtask__files {
+    padding-left: 0;
+  }
+}

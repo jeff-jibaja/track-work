@@ -1,0 +1,68 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 12px 20px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition:
+    transform 0.22s var(--ease),
+    background 0.22s,
+    box-shadow 0.26s,
+    opacity 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:host(:active) {
+  transform: scale(0.97);
+}
+
+:host(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+:host(.ui-button--dark) {
+  background: var(--ink);
+  color: var(--ink-inverse);
+  box-shadow: 0 14px 26px -18px color-mix(in srgb, var(--shadow) 95%, transparent);
+}
+
+:host(.ui-button--dark:hover) {
+  background: color-mix(in srgb, var(--shadow) 20%, var(--ink));
+  transform: translateY(-1px);
+  box-shadow: 0 18px 30px -18px color-mix(in srgb, var(--shadow) 90%, transparent);
+}
+
+:host(.ui-button--ghost) {
+  background: color-mix(in srgb, var(--glass) 66%, transparent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+:host(.ui-button--ghost:hover) {
+  background: var(--surface-solid);
+  transform: translateY(-1px);
+}
+
+:host(.ui-button--sm) {
+  padding: 8px 15px;
+  font-size: 12.5px;
+}
+
+:host(.ui-button--block) {
+  width: 100%;
+}
+
+:host(:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}

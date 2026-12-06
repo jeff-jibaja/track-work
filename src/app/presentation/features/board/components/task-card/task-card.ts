@@ -1,0 +1,175 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+} from '@angular/core';
+import { SubtasksStore } from '../../../../../application/subtasks.store';
+import { Task, TaskDraft } from '../../../../../domain/entities/task.model';
+import { CelebrationsStore } from '../../../../shared/animations/celebrations.store';
+import { launchConfetti } from '../../../../shared/animations/confetti';
+import { playPop } from '../../../../shared/animations/pop-sound';
+import { IconComponent } from '../../../../shared/ui/icon/icon';
+import { IconButtonComponent } from '../../../../shared/ui/icon-button/icon-button';
+import { PointsPipe } from '../../../../shared/pipes/points.pipe';
+import { TaskEditorComponent } from '../task-editor/task-editor';
+
+export interface TaskDragStart {
+  readonly event: PointerEvent;
+  readonly element: HTMLElement;
+}
+
+/**
+ * Presentational task card. It renders either the task summary or the inline
+ * editor and reports every interaction to its parent. HU-021: every estimate
+ * is labelled with the unit of the owning project.
+ */
+@Component({
+  selector: 'app-task-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [IconButtonComponent, TaskEditorComponent, PointsPipe, IconComponent],
+  styleUrl: './task-card.css',
+  host: {
+    '[class.task-card--accent]': 'accent()',
+    '[class.task-card--dragging]': 'dragging()',
+    '[class.task-card--editing]': 'editing()',
+    '[attr.data-task-id]': 'task().id',
+    '(pointerdown)': 'onPointerDown($event)',
+  },
+  template: `
+    @if (editing()) {
+      <app-task-editor
+        [task]="task()"
+        [accent]="accent()"
+        [unit]="unit()"
+        (saved)="draftSaved.emit($event)"
+        (cancelled)="editCancelled.emit()"
+      />
+    } @else {
+      <div class="task-card__main">
+        <div class="task-card__heading">
+          <p class="task-card__title">{{ task().title || 'Untitled task' }}</p>
+          <span class="task-card__points" [attr.title]="task().points | points:unit()">
+            {{ task().points | points:unit() }}
+          </span>
+        </div>
+        @if (task().note) {
+          <p class="task-card__note">{{ task().note }}</p>
+        }
+
+        @if (summary().total) {
+          <button
+            type="button"
+            class="task-card__subtasks"
+            [attr.aria-label]="'Open subtasks of ' + task().title"
+            (click)="detailRequested.emit()"
+          >
+            <app-icon name="list" [size]="11" />
+            <span>{{ summary().done }}/{{ summary().total }} subtasks</span>
+            <span class="task-card__subtasks-points">
+              {{ summary().donePoints }}/{{ summary().points }} {{ unit() }}
+            </span>
+          </button>
+        }
+      </div>
+
+      <div class="task-card__tools">
+        <button
+          appIconButton
+          icon="list"
+          label="Open subtasks"
+          [accent]="accent()"
+          (click)="detailRequested.emit()"
+        ></button>
+        <button
+          appIconButton
+          icon="edit"
+          label="Edit task"
+          [accent]="accent()"
+          (click)="editRequested.emit()"
+        ></button>
+        <button
+          appIconButton
+          icon="trash"
+          label="Delete task"
+          [accent]="accent()"
+          (click)="deleteRequested.emit()"
+        ></button>
+      </div>
+    }
+  `,
+})
+export class TaskCardComponent {
+  readonly task = input.required<Task>();
+  readonly accent = input(false);
+  readonly editing = input(false);
+  readonly dragging = input(false);
+  readonly draggable = input(true);
+  /** HU-021: unit of the owning project (`pts` / `h`). */
+  readonly unit = input<'pts' | 'h'>('pts');
+
+  readonly editRequested = output<void>();
+  readonly deleteRequested = output<void>();
+  readonly detailRequested = output<void>();
+  readonly draftSaved = output<TaskDraft>();
+  readonly editCancelled = output<void>();
+  readonly dragStarted = output<TaskDragStart>();
+
+  private readonly subtasks = inject(SubtasksStore);
+  private readonly celebrations = inject(CelebrationsStore);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected readonly summary = computed(() => this.subtasks.summary(this.task().id));
+
+  /** Previously observed status; `null` = card just mounted (no history yet). */
+  private previousStatus: Task['status'] | null = null;
+
+  constructor() {
+    // HU-015: detect the transition *into* Done from already-persisted state
+    // changes. Mounting inside Done only celebrates during a live session
+    // (created directly in Done), never when restoring the board on boot.
+    // Reordering within Done keeps the component instance, so its transition
+    // is done → done and never fires; leaving Done is ignored.
+    effect(() => {
+      const status = this.task().status;
+      const previous = this.previousStatus;
+      this.previousStatus = status;
+
+      const enteredDone =
+        previous === null
+          ? status === 'done' && this.celebrations.shouldCelebrateOnMount()
+          : previous !== 'done' && status === 'done';
+
+      if (!enteredDone || !this.celebrations.animationsAllowed()) {
+        return;
+      }
+
+      launchConfetti(this.host.nativeElement);
+      if (this.celebrations.sound()) {
+        playPop();
+      }
+    });
+  }
+
+  protected onPointerDown(event: PointerEvent): void {
+    if (!this.draggable() || this.editing() || event.button !== 0) {
+      return;
+    }
+
+    const target = event.target;
+    if (target instanceof Element && target.closest('button, input, textarea, a')) {
+      return;
+    }
+
+    const element = event.currentTarget;
+    if (!(element instanceof HTMLElement)) {
+      return;
+    }
+
+    this.dragStarted.emit({ event, element });
+  }
+}

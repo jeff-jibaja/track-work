@@ -1,0 +1,130 @@
+:host {
+  display: contents;
+}
+
+.modal {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 40px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overflow: visible;
+}
+
+.modal--wide {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.modal::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(6px) saturate(120%);
+  -webkit-backdrop-filter: blur(6px) saturate(120%);
+}
+
+.modal[open] {
+  animation: modal-in 0.22s var(--ease);
+}
+
+.modal[open]::backdrop {
+  animation: backdrop-in 0.22s var(--ease);
+}
+
+.modal__surface {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 40px);
+  padding: 22px 24px 24px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--glass) 92%, transparent);
+  box-shadow: 0 50px 90px -40px color-mix(in srgb, var(--shadow) 60%, transparent);
+}
+
+.modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.modal__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.modal__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    transform 0.18s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.modal__close:hover {
+  background: color-mix(in srgb, var(--tint) 13%, transparent);
+}
+
+.modal__close:active {
+  transform: scale(0.92);
+}
+
+.modal__close:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.modal__body {
+  min-height: 0;
+  padding-top: 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .modal {
+    width: calc(100vw - 20px);
+  }
+
+  .modal__surface {
+    padding: 18px;
+  }
+}

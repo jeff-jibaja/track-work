@@ -1,0 +1,153 @@
+<div class="workspace">
+  <aside class="workspace__sidebar">
+    <app-project-sidebar
+      [projects]="store.summaries()"
+      [activeId]="projects.activeId()"
+      (selected)="selectProject($event)"
+      (createRequested)="openCreateProject()"
+      (subprojectRequested)="openCreateSubproject($event)"
+      (notesRequested)="openProjectNotes($event)"
+      (deleteRequested)="requestDeleteProject($event)"
+      (settingsRequested)="aiSettingsOpen.set(true)"
+    />
+  </aside>
+
+  <div class="workspace__main">
+    <div class="wrap">
+      <app-project-header
+        [project]="projects.activeProject()"
+        [parentTitle]="activeParentTitle()"
+        [isContainer]="store.activeIsContainer()"
+        (editRequested)="openEditProject()"
+        (hubRequested)="openActiveHub()"
+        (aiSuggestRequested)="openAiSuggestions()"
+      />
+
+      <app-board-hero
+        [date]="date"
+        [progress]="store.progress()"
+        [columns]="store.columns()"
+        [unit]="store.activeUnit()"
+      />
+
+      <main class="board" aria-label="Today's tasks">
+        @for (column of store.columns(); track column.id) {
+          <app-board-column
+            [column]="column"
+            [empty]="column.count === 0 && draft()?.status !== column.id"
+            [canAdd]="!store.activeIsContainer()"
+            [unit]="store.activeUnit()"
+            [emptyLabel]="
+              store.activeIsContainer()
+                ? 'Container: progress rolls up from its subprojects'
+                : 'Drop tasks here'
+            "
+            (addTask)="startDraft(column.id)"
+          >
+            @for (task of column.tasks; track task.id) {
+              <app-task-card
+                [task]="task"
+                [accent]="column.accent"
+                [dragging]="drag.draggingId() === task.id"
+                [editing]="editingId() === task.id"
+                [unit]="store.activeUnit()"
+                (dragStarted)="startDrag($event, task)"
+                (editRequested)="startEdit(task.id)"
+                (deleteRequested)="deleteTask(task.id)"
+                (detailRequested)="openDetail(task.id)"
+                (draftSaved)="saveEdit(task.id, $event)"
+                (editCancelled)="cancelEdit()"
+              />
+            }
+
+            @if (draft(); as draftTask) {
+              @if (draftTask.status === column.id) {
+                <app-task-card
+                  [task]="draftTask"
+                  [accent]="column.accent"
+                  [editing]="true"
+                  [draggable]="false"
+                  [unit]="store.activeUnit()"
+                  (draftSaved)="saveDraft($event)"
+                  (editCancelled)="cancelDraft()"
+                />
+              }
+            }
+          </app-board-column>
+        }
+      </main>
+    </div>
+  </div>
+</div>
+
+<app-theme-selector />
+
+@if (drag.ghost(); as ghost) {
+  <div
+    class="drag-ghost"
+    data-drag-ghost
+    [style.width.px]="ghost.width"
+    [style.transform]="drag.ghostTransform()"
+  >
+    <app-task-card
+      [task]="ghost.task"
+      [accent]="ghost.task.status === accentStatus"
+      [draggable]="false"
+    />
+  </div>
+}
+
+@if (projectForm(); as state) {
+  <app-project-form-modal
+    [project]="formProject()"
+    [parent]="formParent()"
+    (saved)="saveProject($event)"
+    (closed)="projectForm.set(null)"
+  />
+}
+
+@if (pendingMove(); as move) {
+  <app-move-tasks-modal
+    [source]="move.source"
+    [created]="move.created"
+    [destinations]="moveDestinations()"
+    [taskCount]="store.taskIdsOf(move.source.id).length"
+    (moveRequested)="confirmMove($event)"
+    (cancelRequested)="cancelMove()"
+  />
+}
+
+@if (deletionPlan(); as plan) {
+  <app-delete-project-modal
+    [plan]="plan"
+    (confirmed)="confirmDeleteProject()"
+    (cancelled)="cancelDeleteProject()"
+  />
+}
+
+@if (hubProject(); as project) {
+  <app-project-hub-modal
+    [project]="project"
+    [navigation]="hubNavigation()"
+    (closed)="hubProjectId.set(null)"
+  />
+}
+
+@if (detailTask(); as task) {
+  <app-task-detail-modal
+    [task]="task"
+    [project]="projects.activeProject()"
+    (closed)="detailTaskId.set(null)"
+  />
+}
+
+@if (aiSuggestionsOpen()) {
+  <app-project-ai-suggestions-modal
+    (closed)="aiSuggestionsOpen.set(false)"
+    (configureRequested)="openAiSettingsFromSuggestions()"
+  />
+}
+
+@if (aiSettingsOpen()) {
+  <app-ai-settings-modal (closed)="aiSettingsOpen.set(false)" />
+}

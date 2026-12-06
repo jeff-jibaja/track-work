@@ -1,0 +1,53 @@
+:host {
+  display: inline-flex;
+}
+
+.point-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.point-picker__option {
+  min-width: 32px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--point-chip-bg, color-mix(in srgb, var(--tint) 6%, transparent));
+  color: var(--point-chip-color, var(--ink-2));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    transform 0.18s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.point-picker__option:hover {
+  background: var(--point-chip-hover, color-mix(in srgb, var(--tint) 12%, transparent));
+  color: var(--ink);
+}
+
+.point-picker__option:active {
+  transform: scale(0.94);
+}
+
+.point-picker__option[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ink-inverse);
+}
+
+.point-picker__option:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.point-picker__option:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

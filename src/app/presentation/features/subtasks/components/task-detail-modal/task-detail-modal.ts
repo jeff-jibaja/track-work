@@ -1,0 +1,363 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { AiSuggestionsStore } from '../../../../../application/ai-suggestions.store';
+import { taskStatusLabel } from '../../../../../application/describe-changes';
+import { NotesStore } from '../../../../../application/notes.store';
+import { ProjectsStore } from '../../../../../application/projects.store';
+import { SubtasksStore } from '../../../../../application/subtasks.store';
+import { Project } from '../../../../../domain/entities/project.model';
+import { unitLabel } from '../../../../shared/unit';
+import {
+  Subtask,
+  SubtaskCategory,
+  SubtaskDraft,
+  SubtaskSuggestion,
+  SubtaskStatus,
+} from '../../../../../domain/entities/subtask.model';
+import { Task } from '../../../../../domain/entities/task.model';
+import { Clock } from '../../../../../domain/ports/clock.port';
+import { PointsPipe } from '../../../../shared/pipes/points.pipe';
+import { ButtonComponent } from '../../../../shared/ui/button/button';
+import { IconComponent } from '../../../../shared/ui/icon/icon';
+import { ModalComponent } from '../../../../shared/ui/modal/modal';
+import { AiSettingsModalComponent } from '../../../ai/components/ai-settings-modal/ai-settings-modal';
+import { AgentRunModalComponent } from '../../../agent/components/agent-run-modal/agent-run-modal';
+import { AgentConfigModalComponent } from '../../../agent/components/agent-config-modal/agent-config-modal';
+import { AgentRunStore } from '../../../../../application/agent-run.store';
+import {
+  SubtaskAttachmentRequest,
+  SubtaskFileRequest,
+  SubtaskItemComponent,
+  SubtaskNoteLinkRequest,
+  SubtaskNoteUnlinkRequest,
+} from '../subtask-item/subtask-item';
+import { SubtaskFormComponent } from '../subtask-form/subtask-form';
+import { SubtaskSuggestionsComponent } from '../subtask-suggestions/subtask-suggestions';
+
+/**
+ * Task detail: the parent summary plus the full subtask workflow (manual and AI
+ * assisted), attachments, project file references and priority ordering.
+ */
+@Component({
+  selector: 'app-task-detail-modal',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    ModalComponent,
+    ButtonComponent,
+    IconComponent,
+    PointsPipe,
+    SubtaskFormComponent,
+    SubtaskItemComponent,
+    SubtaskSuggestionsComponent,
+    AiSettingsModalComponent,
+    AgentRunModalComponent,
+    AgentConfigModalComponent,
+  ],
+  styleUrl: './task-detail-modal.css',
+  template: `
+    <app-modal [title]="task().title" [wide]="true" (closed)="closed.emit()">
+      <div class="detail">
+        <header class="detail__meta">
+          <span class="detail__status">{{ statusLabel() }}</span>
+          <span class="detail__points">{{ task().points | points:unit() }}</span>
+          @if (task().note) {
+            <p class="detail__note">{{ task().note }}</p>
+          }
+        </header>
+
+        <section class="detail__summary" aria-label="Subtask progress">
+          <div class="detail__progress">
+            <div class="detail__progress-head">
+              <span>{{ summary().done }} of {{ summary().total }} subtasks</span>
+              <span>{{ summary().donePoints }} / {{ summary().points }} {{ unit() }}</span>
+              @if (summary().blocked > 0) {
+                <span class="detail__blocked">{{ summary().blocked }} blocked</span>
+              }
+            </div>
+            <div class="detail__bar" aria-hidden="true">
+              <span [style.width.%]="progressPercent()"></span>
+            </div>
+          </div>
+
+          <div class="detail__actions">
+            <button
+              appButton
+              variant="ghost"
+              size="sm"
+              type="button"
+              [disabled]="adding()"
+              (click)="adding.set(true)"            >
+              <app-icon name="plus" [size]="11" [weight]="2" />
+              Add subtask
+            </button>
+            <button
+              appButton
+              variant="ghost"
+              size="sm"
+              type="button"
+              (click)="openAgentRun(task(), null)"
+            >
+              <app-icon name="sparkles" [size]="11" />
+              {{ agent.available() ? 'Run agent' : 'Run agent (desktop only)' }}
+            </button>
+            <button
+              appButton
+              variant="dark"
+              size="sm"
+              type="button"
+              [disabled]="ai.loading() || !project()"
+              (click)="askAi()"
+            >
+              <app-icon name="sparkles" [size]="11" />
+              {{ ai.loading() ? 'Thinking…' : 'Suggest with AI' }}
+            </button>
+            <button
+              type="button"
+              class="detail__link"
+              (click)="agentConfigOpen.set(true)"
+            >
+              Agent settings
+            </button>
+          </div>
+        </section>
+
+        @if (!ai.configured()) {
+          <p class="detail__ai-hint">
+            Connect Ollama, OpenCode, ChatGPT or Anthropic to draft subtasks from the project
+            and task context.
+            <button type="button" class="detail__link" (click)="settingsOpen.set(true)">
+              Configure a model
+            </button>
+          </p>
+        }
+
+        @if (adding()) {
+          <app-subtask-form
+            [unit]="unit()"
+            (saved)="addSubtask($event)"
+            (cancelled)="adding.set(false)"
+          />
+        }
+
+        @if (ai.loading() || ai.suggestions().length || ai.error()) {
+          <app-subtask-suggestions
+            [suggestions]="ai.suggestions()"
+            [loading]="ai.loading()"
+            [error]="ai.error()"
+            [configured]="ai.configured()"
+            [unit]="unit()"
+            (accepted)="acceptSuggestions($event)"
+            (configureRequested)="settingsOpen.set(true)"
+            (dismissed)="ai.clear()"
+          />
+        }
+
+        <ol class="detail__list">
+          @for (subtask of subtasks(); track subtask.id; let i = $index) {
+            <li>
+              <app-subtask-item
+                [subtask]="subtask"
+                [index]="i"
+                [total]="subtasks().length"
+                [editing]="editingId() === subtask.id"
+                [projectNotes]="projectNotes()"
+                [unit]="unit()"
+                (statusChanged)="setStatus(subtask.id, $event)"
+                (moveRequested)="move(subtask.id, $event)"
+                (editRequested)="editingId.set(subtask.id)"
+                (deleteRequested)="remove(subtask.id)"
+                (saved)="update(subtask.id, $event)"
+                (cancelled)="editingId.set(null)"
+                (categoryChanged)="changeCategory(subtask.id, $event)"
+                (attachFile)="attach($event)"
+                (removeAttachment)="detach($event)"
+                (linkNote)="link($event)"
+                (unlinkNote)="unlink($event)"
+                (runRequested)="openAgentRun(task(), subtask)"
+              />
+            </li>
+          } @empty {
+            <li class="detail__empty">
+              No subtasks yet. Add the first one by hand, or let the model propose a draft.
+            </li>
+          }
+        </ol>
+      </div>
+    </app-modal>
+
+    @if (settingsOpen()) {
+      <app-ai-settings-modal (closed)="settingsOpen.set(false)" />
+    }
+
+    @if (agentRunTarget() && project()) {
+      <app-agent-run-modal
+        [project]="project()"
+        [task]="agentRunTarget()!.task"
+        [subtask]="agentRunTarget()!.subtask"
+        (closed)="agentRunTarget.set(null)"
+      />
+    }
+
+    @if (agentConfigOpen()) {
+      <app-agent-config-modal
+        [project]="project()!"
+        (closed)="agentConfigOpen.set(false)"
+      />
+    }
+  `,
+})
+export class TaskDetailModalComponent {
+  readonly task = input.required<Task>();
+  readonly project = input<Project | null>(null);
+
+  readonly closed = output<void>();
+
+  private readonly subtasksStore = inject(SubtasksStore);
+  private readonly notes = inject(NotesStore);
+  private readonly projectsStore = inject(ProjectsStore);
+  protected readonly ai = inject(AiSuggestionsStore);
+  protected readonly agent = inject(AgentRunStore);
+  private readonly clock = inject(Clock);
+
+  protected readonly adding = signal(false);
+  protected readonly editingId = signal<string | null>(null);
+  protected readonly settingsOpen = signal(false);
+  protected readonly agentConfigOpen = signal(false);
+
+  /** Current agent run target: the task itself, or one subtask. */
+  protected readonly agentRunTarget = signal<{
+    task: Task;
+    subtask: Subtask | null;
+  } | null>(null);
+
+  protected openAgentRun(task: Task, subtask: Subtask | null): void {
+    this.agentRunTarget.set({ task, subtask });
+  }
+
+  /** HU-021: unit of the owning project (`pts` / `h`). */
+  protected readonly unit = computed(() => unitLabel(this.project()));
+
+  protected readonly subtasks = computed(() => this.subtasksStore.forTask(this.task().id));
+  protected readonly summary = computed(() => this.subtasksStore.summary(this.task().id));
+
+  /** File notes of the task's project and its ancestors, linkable from subtasks. */
+  protected readonly projectNotes = computed(() => {
+    const project = this.project();
+    if (!project) {
+      return [];
+    }
+    const scope = [
+      project.id,
+      ...this.projectsStore.ancestorsOf(project.id).map((ancestor) => ancestor.id),
+    ];
+    return this.notes.filesForScope(scope);
+  });
+
+  protected readonly progressPercent = computed(() => {
+    const summary = this.summary();
+    if (summary.points > 0) {
+      return Math.round((summary.donePoints / summary.points) * 100);
+    }
+    return summary.total ? Math.round((summary.done / summary.total) * 100) : 0;
+  });
+
+  protected statusLabel(): string {
+    return taskStatusLabel(this.task().status);
+  }
+
+  protected askAi(): void {
+    if (!this.ai.configured()) {
+      this.settingsOpen.set(true);
+      return;
+    }
+
+    const project = this.project();
+    if (!project) {
+      return;
+    }
+
+    void this.ai.suggest({
+      project,
+      task: this.task(),
+      subtasks: this.subtasks(),
+      today: this.clock.today(),
+    });
+  }
+
+  protected acceptSuggestions(suggestions: readonly SubtaskSuggestion[]): void {
+    for (const suggestion of suggestions) {
+      this.subtasksStore.add(this.task().projectId, this.task().id, {
+        title: suggestion.title,
+        points: suggestion.points,
+        category: suggestion.category,
+        startDate: suggestion.startDate,
+        endDate: suggestion.endDate,
+      });
+    }
+    this.ai.clear();
+  }
+
+  protected addSubtask(draft: SubtaskDraft): void {
+    if (this.subtasksStore.add(this.task().projectId, this.task().id, draft)) {
+      this.adding.set(false);
+    }
+  }
+
+  protected update(subtaskId: string, draft: SubtaskDraft): void {
+    if (this.subtasksStore.update(subtaskId, draft)) {
+      this.editingId.set(null);
+    }
+  }
+
+  protected remove(subtaskId: string): void {
+    if (this.subtasksStore.remove(subtaskId) && this.editingId() === subtaskId) {
+      this.editingId.set(null);
+    }
+  }
+
+  protected setStatus(subtaskId: string, status: SubtaskStatus): void {
+    this.subtasksStore.setStatus(subtaskId, status);
+  }
+
+  protected move(subtaskId: string, index: number): void {
+    this.subtasksStore.move(subtaskId, index);
+  }
+
+  protected changeCategory(subtaskId: string, category: SubtaskCategory): void {
+    const subtask = this.subtasks().find((candidate) => candidate.id === subtaskId);
+    if (!subtask) {
+      return;
+    }
+
+    this.subtasksStore.update(subtaskId, {
+      title: subtask.title,
+      points: subtask.points,
+      startDate: subtask.startDate,
+      endDate: subtask.endDate,
+      category,
+    });
+  }
+
+  protected attach(request: SubtaskFileRequest): void {
+    void this.subtasksStore.addAttachment(request.subtaskId, request.file);
+  }
+
+  protected detach(request: SubtaskAttachmentRequest): void {
+    void this.subtasksStore.removeAttachment(request.subtaskId, request.attachmentId);
+  }
+
+  protected link(request: SubtaskNoteLinkRequest): void {
+    this.subtasksStore.linkNote(request.subtaskId, request.noteId, request.noteTitle);
+  }
+
+  protected unlink(request: SubtaskNoteUnlinkRequest): void {
+    this.subtasksStore.unlinkNote(request.subtaskId, request.noteId, request.noteTitle);
+  }
+}

@@ -1,0 +1,44 @@
+.delete-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+}
+
+.delete-impact__copy {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.delete-impact__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tint) 5%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.delete-impact__count {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.delete-impact__warning {
+  margin: 0;
+  color: #b3261e;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.delete-impact__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
