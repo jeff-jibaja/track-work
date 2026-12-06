@@ -1,5 +1,22 @@
 # electron-builder packaging config. See docs/spec.md §3 for the desktop stack.
+#
+# KNOWN INTENTIONAL GAPS (do not "fix" without discussion):
+#  * Auto-update is intentionally absent. There is no publish/GitHub release
+#    feed configured, so no electron-updater wiring exists yet. Adding
+#    auto-update is future work: it needs a signed release channel and a
+#    feed (e.g. `publish:` to GitHub releases) before updater code would
+#    have anything to check.
+#  * The Windows (NSIS) target is config-only: @journeyapps/sqlcipher does
+#    not support Windows in our setup, so `win` is kept here for metadata/
+#    icon wiring but is not part of verified release builds.
 appId: com.trackwork.app
+# electron-builder 26 no longer accepts description/author as root keys; they
+# are injected into the packaged app's package.json via extraMetadata
+# (package.json itself is authored elsewhere).
+extraMetadata:
+  description: TrackWork — local-first kanban & time tracking
+  author:
+    name: TrackWork
 # MUST match app.setName('TrackWork') in electron/main.ts: safeStorage encrypts
 # userData/key.bin (SQLCipher password) against the app identity.
 productName: TrackWork
@@ -18,14 +35,17 @@ npmRebuild: false
 mac:
   # Unsigned build: users must right-click -> Open on first launch (Gatekeeper).
   identity: null
+  icon: build/icon.icns
   target:
     - dmg
     - zip
   category: public.app-category.productivity
 win:
+  icon: build/icon.ico
   target:
     - nsis
 linux:
   target:
     - AppImage
   category: Utility
+  icon: build/icon.png
