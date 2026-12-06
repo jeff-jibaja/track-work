@@ -1,0 +1,56 @@
+import { TestBed } from '@angular/core/testing';
+import { IpcAgentConfigRepository } from './ipc-agent-config.repository';
+
+/** Structural mirror of the bridge's agent-config surface. */
+interface AgentConfigBridge {
+  readonly agent: {
+    getConfig(projectId: string): Promise<unknown>;
+    saveConfig(projectId: string, config: unknown): Promise<void>;
+  };
+}
+
+class FakeBridge implements AgentConfigBridge {
+  stored: Record<string, unknown> = {};
+  lastSaved: { projectId: string; config: unknown } | null = null;
+
+  readonly agent = {
+    getConfig: (projectId: string) => Promise.resolve(this.stored[projectId] ?? null),
+    saveConfig: (projectId: string, config: unknown) => {
+      this.lastSaved = { projectId, config };
+      this.stored[projectId] = config;
+      return Promise.resolve();
+    },
+  };
+}
+
+describe('IpcAgentConfigRepository', () => {
+  let repository: IpcAgentConfigRepository;
+  let bridge: FakeBridge;
+
+  beforeEach(() => {
+    bridge = new FakeBridge();
+    Object.defineProperty(window, 'trackwork', { value: bridge, configurable: true });
+    TestBed.configureTestingModule({});
+    repository = TestBed.inject(IpcAgentConfigRepository);
+  });
+
+  it('round-trips a config through the bridge', async () => {
+    await repository.save('p1', { workingDir: '/repo', cli: 'opencode' });
+
+    expect(bridge.lastSaved).toEqual({
+      projectId: 'p1',
+      config: { workingDir: '/repo', cli: 'opencode' },
+    });
+    expect(await repository.get('p1')).toEqual({ workingDir: '/repo', cli: 'opencode' });
+  });
+
+  it('returns null when the bridge has no config for the project', async () => {
+    expect(await repository.get('missing')).toBeNull();
+  });
+
+  it('rejects stored payloads without a working directory', async () => {
+    bridge.stored['p1'] = { cli: 'claude' };
+
+    expect(await repository.get('p1')).toBeNull();
+  });
+});
