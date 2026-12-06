@@ -183,3 +183,120 @@ describe('TaskCardComponent – done transition detection (HU-015)', () => {
     expect(animateCalls()).toBe(afterCelebration);
   });
 });
+
+describe('TaskCardComponent – keyboard move affordance (a11y)', () => {
+  function createCard(overrides: Partial<Record<'dragging' | 'editing' | 'draggable', boolean>> = {}) {
+    const fixture = TestBed.createComponent(TaskCardComponent);
+    fixture.componentRef.setInput('task', task('t1', 'todo'));
+    for (const [key, value] of Object.entries(overrides)) {
+      fixture.componentRef.setInput(key, value);
+    }
+    fixture.detectChanges();
+    return { fixture, element: fixture.nativeElement as HTMLElement };
+  }
+
+  function pressKey(element: HTMLElement, init: KeyboardEventInit): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    element.dispatchEvent(event);
+    return event;
+  }
+
+  beforeEach(() => {
+    resetPopSound();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SubtasksStore,
+          useValue: { summary: () => ({ total: 0, done: 0, donePoints: 0, points: 0 }) },
+        },
+        { provide: WorkspacePreferences, useClass: FakePreferences },
+        { provide: CelebrationsStore, useValue: { animationsAllowed: () => false, shouldCelebrateOnMount: () => false, sound: () => false } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+  });
+
+  it('is a focusable group exposing the move shortcut in its accessible name', () => {
+    const { element } = createCard();
+
+    expect(element.getAttribute('tabindex')).toBe('0');
+    expect(element.getAttribute('role')).toBe('group');
+    expect(element.getAttribute('aria-label')).toContain('Press Alt and left or right arrow');
+    expect(element.getAttribute('title')).toContain('Alt + ← / →');
+  });
+
+  it('emits a left step on Alt+ArrowLeft and consumes the event', () => {
+    const { fixture, element } = createCard();
+    const steps: Array<-1 | 1> = [];
+    fixture.componentInstance.moveStep.subscribe((step) => steps.push(step));
+
+    const event = pressKey(element, { key: 'ArrowLeft', altKey: true });
+
+    expect(steps).toEqual([-1]);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('emits a right step on Alt+ArrowRight', () => {
+    const { fixture, element } = createCard();
+    const steps: Array<-1 | 1> = [];
+    fixture.componentInstance.moveStep.subscribe((step) => steps.push(step));
+
+    pressKey(element, { key: 'ArrowRight', altKey: true });
+
+    expect(steps).toEqual([1]);
+  });
+
+  it('accepts the Meta variant of the shortcut', () => {
+    const { fixture, element } = createCard();
+    const steps: Array<-1 | 1> = [];
+    fixture.componentInstance.moveStep.subscribe((step) => steps.push(step));
+
+    pressKey(element, { key: 'ArrowRight', metaKey: true });
+
+    expect(steps).toEqual([1]);
+  });
+
+  it('ignores plain arrows, Ctrl/Shift variants and other keys', () => {
+    const { fixture, element } = createCard();
+    const steps: Array<-1 | 1> = [];
+    fixture.componentInstance.moveStep.subscribe((step) => steps.push(step));
+
+    pressKey(element, { key: 'ArrowRight' });
+    pressKey(element, { key: 'ArrowLeft', ctrlKey: true });
+    pressKey(element, { key: 'ArrowRight', shiftKey: true });
+    pressKey(element, { key: 'Enter', altKey: true });
+
+    expect(steps).toEqual([]);
+  });
+
+  it('drops out of the tab order and ignores the shortcut while dragging', () => {
+    const { fixture, element } = createCard({ dragging: true });
+
+    expect(element.getAttribute('tabindex')).toBeNull();
+
+    const steps: Array<-1 | 1> = [];
+    fixture.componentInstance.moveStep.subscribe((step) => steps.push(step));
+    pressKey(element, { key: 'ArrowRight', altKey: true });
+    expect(steps).toEqual([]);
+  });
+
+  it('is not focusable and inert while editing (editor owns the keyboard)', () => {
+    const { fixture, element } = createCard({ editing: true });
+
+    expect(element.getAttribute('tabindex')).toBeNull();
+
+    const steps: Array<-1 | 1> = [];
+    fixture.componentInstance.moveStep.subscribe((step) => steps.push(step));
+    pressKey(element, { key: 'ArrowLeft', altKey: true });
+    expect(steps).toEqual([]);
+  });
+
+  it('is not focusable when rendering as a drag ghost (draggable=false)', () => {
+    const { element } = createCard({ draggable: false });
+
+    expect(element.getAttribute('tabindex')).toBeNull();
+  });
+});

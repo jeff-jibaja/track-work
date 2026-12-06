@@ -31,6 +31,7 @@ import { BoardColumnComponent } from '../components/board-column/board-column';
 import { BoardHeroComponent } from '../components/board-hero/board-hero';
 import { TaskCardComponent, TaskDragStart } from '../components/task-card/task-card';
 import { BoardDragService } from '../services/board-drag.service';
+import { BoardKeyboardMoveService } from '../services/board-keyboard-move.service';
 
 type ProjectFormMode = 'create' | 'edit';
 
@@ -69,7 +70,7 @@ interface PendingMove {
     ProjectAiSuggestionsModalComponent,
     ThemeSelectorComponent,
   ],
-  providers: [BoardDragService],
+  providers: [BoardDragService, BoardKeyboardMoveService],
   templateUrl: './board-page.html',
   styleUrl: './board-page.css',
   host: { '[class.board-page--dragging]': 'drag.isDragging()' },
@@ -78,6 +79,7 @@ export class BoardPage {
   protected readonly store = inject(BoardStore);
   protected readonly projects = inject(ProjectsStore);
   protected readonly drag = inject(BoardDragService);
+  protected readonly keyboardMove = inject(BoardKeyboardMoveService);
   private readonly aiSuggestions = inject(ProjectAiSuggestionsStore);
 
   /** HU-018: opens the suggestions panel and starts gathering context. */

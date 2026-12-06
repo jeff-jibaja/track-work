@@ -52,6 +52,7 @@
                 [editing]="editingId() === task.id"
                 [unit]="store.activeUnit()"
                 (dragStarted)="startDrag($event, task)"
+                (moveStep)="keyboardMove.move(task, $event)"
                 (editRequested)="startEdit(task.id)"
                 (deleteRequested)="deleteTask(task.id)"
                 (detailRequested)="openDetail(task.id)"
@@ -76,6 +77,11 @@
           </app-board-column>
         }
       </main>
+
+      <!-- Announces keyboard moves (Alt + ←/→) for screen reader users. -->
+      <p class="board-live-region" role="status" aria-live="polite">
+        {{ keyboardMove.announcement() }}
+      </p>
     </div>
   </div>
 </div>

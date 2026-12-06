@@ -39,6 +39,13 @@ export interface TaskDragStart {
     '[class.task-card--editing]': 'editing()',
     '[attr.data-task-id]': 'task().id',
     '(pointerdown)': 'onPointerDown($event)',
+    '(keydown)': 'onKeydown($event)',
+    role: 'group',
+    '[attr.tabindex]': 'focusable() ? 0 : null',
+    '[attr.aria-label]':
+      'cardLabel() + ". Press Alt and left or right arrow to move between columns."',
+    '[attr.title]':
+      'cardLabel() + ". Press Alt + ← / → to move between columns."',
   },
   template: `
     @if (editing()) {
@@ -118,12 +125,22 @@ export class TaskCardComponent {
   readonly draftSaved = output<TaskDraft>();
   readonly editCancelled = output<void>();
   readonly dragStarted = output<TaskDragStart>();
+  /** Keyboard move: -1 = previous column, +1 = next column. */
+  readonly moveStep = output<-1 | 1>();
 
   private readonly subtasks = inject(SubtasksStore);
   private readonly celebrations = inject(CelebrationsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly summary = computed(() => this.subtasks.summary(this.task().id));
+
+  /** Accessible name of the card (drag ghosts and drafts may lack a title). */
+  protected readonly cardLabel = computed(() => this.task().title.trim() || 'Untitled task');
+
+  /** Cards being dragged, edited or rendered inside the ghost are not movers. */
+  protected readonly focusable = computed(
+    () => this.draggable() && !this.editing() && !this.dragging(),
+  );
 
   /** Previously observed status; `null` = card just mounted (no history yet). */
   private previousStatus: Task['status'] | null = null;
@@ -155,8 +172,35 @@ export class TaskCardComponent {
     });
   }
 
-  protected onPointerDown(event: PointerEvent): void {
-    if (!this.draggable() || this.editing() || event.button !== 0) {
+  /**
+   * Keyboard move affordance: Alt/⌘ + ArrowLeft/ArrowRight moves the task to
+   * the previous/next column. Ignored while editing or when the focus is
+   * inside a text field, so text navigation shortcuts keep working.
+   */
+  protected onKeydown(event: KeyboardEvent): void {
+    if (!this.focusable() || event.shiftKey || event.ctrlKey) {
+      return;
+    }
+    if (!(event.altKey || event.metaKey)) {
+      return;
+    }
+
+    const target = event.target;
+    if (target instanceof Element && target.closest('input, textarea, [contenteditable="true"]')) {
+      return;
+    }
+
+    const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (step === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    this.moveStep.emit(step as -1 | 1);
+  }
+
+  protected onPointerDown(event: PointerEvent): void {    if (!this.draggable() || this.editing() || event.button !== 0) {
       return;
     }
 

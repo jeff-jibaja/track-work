@@ -28,6 +28,12 @@
   box-shadow: 0 24px 38px -26px color-mix(in srgb, var(--shadow) 85%, transparent);
 }
 
+/* Keyboard focus (card is a mover via Alt + ←/→). */
+:host(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
 :host(.task-card--accent) {
   border-color: color-mix(in srgb, var(--accent-ink) 8%, transparent);
   background: var(--accent);
