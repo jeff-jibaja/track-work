@@ -59,6 +59,7 @@ describe('buildSummaryNoteBody', () => {
         summary: 'Added the export button.',
         blockers: 'Missing test credentials.',
         filesTouched: ['src/a.ts', 'src/b.ts'],
+        plan: [],
       },
       { durationMs: 65_000, ok: true },
     );
@@ -74,7 +75,7 @@ describe('buildSummaryNoteBody', () => {
 
   it('marks a cancelled run', () => {
     const body = buildSummaryNoteBody(
-      { summary: null, blockers: null, filesTouched: [] },
+      { summary: null, blockers: null, filesTouched: [], plan: [] },
       { durationMs: 1_000, ok: false, cancelled: true },
     );
 

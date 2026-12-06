@@ -28,7 +28,7 @@ export class IpcAgentRunner extends AgentRunnerPort {
     return bridge.agent.run(request);
   }
 
-  onOutput(runId: string, onLine: (line: string) => void): () => void {
+  override onOutput(runId: string, onLine: (line: string) => void): () => void {
     const bridge = desktopBridge();
     if (!bridge) {
       return () => {};

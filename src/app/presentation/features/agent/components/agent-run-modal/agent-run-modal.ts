@@ -22,6 +22,8 @@ import { NotesStore } from '../../../../../application/notes.store';
 import { ProjectsStore } from '../../../../../application/projects.store';
 import { SubtasksStore } from '../../../../../application/subtasks.store';
 import { BoardStore } from '../../../../../application/board.store';
+import { ActivityStore } from '../../../../../application/activity.store';
+import { CreatePlanSubtasksUseCase } from '../../../../../application/use-cases/create-plan-subtasks.use-case';
 import {
   AgentCli,
   AgentConfig,
@@ -204,9 +206,16 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
                   Continue agent
                 </button>
               }
-              <button appButton variant="dark" size="sm" type="button" (click)="importAnyway()">
-                Import summary anyway
-              </button>
+              @if (!imported()) {
+                <button appButton variant="dark" size="sm" type="button" (click)="importAnyway()">
+                  Import summary anyway
+                </button>
+              } @else {
+                <button appButton variant="dark" size="sm" type="button" (click)="markDone()">
+                  <app-icon name="check" [size]="11" />
+                  Mark as done
+                </button>
+              }
             </div>
           }
           @case ('cancelled') {
@@ -315,6 +324,8 @@ export class AgentRunModalComponent implements OnInit {
   private readonly notesStore = inject(NotesStore);
   private readonly subtasksStore = inject(SubtasksStore);
   private readonly boardStore = inject(BoardStore);
+  private readonly activity = inject(ActivityStore);
+  private readonly createPlanSubtasks = inject(CreatePlanSubtasksUseCase);
 
   protected readonly config = signal<AgentConfig | null>(null);
   protected readonly configLoading = signal(true);
@@ -411,6 +422,80 @@ export class AgentRunModalComponent implements OnInit {
 
   protected async cancel(): Promise<void> {
     await this.agent.cancel();
+  }
+
+  /** Fase 3: show/hide the live CLI log. */
+  protected toggleLog(): void {
+    this.showLog.update((open) => !open);
+  }
+
+  /**
+   * Fase 3: converts the agent's `## Plan` checklist into real subtasks of
+   * the parent task (duplicates skipped, capped, dense positions) and records
+   * ONE summary activity entry for the batch.
+   */
+  protected createPlan(): void {
+    const project = this.project();
+    const task = this.task();
+    const steps = this.plan();
+    if (!project || !task || !steps.length || this.planCreated()) {
+      return;
+    }
+
+    const result = this.createPlanSubtasks.execute({
+      projectId: project.id,
+      taskId: task.id,
+      planSteps: steps,
+      existingSubtasks: this.subtasksStore.forTask(task.id),
+      measurement: project.measurement,
+    });
+
+    this.subtasksStore.appendMany(result.subtasks);
+    if (result.subtasks.length) {
+      this.activity.record({
+        projectId: project.id,
+        type: 'subtask.created',
+        subject: task.title,
+        details: [{ label: 'Plan', from: '', to: `${result.subtasks.length} subtasks` }],
+      });
+    }
+    this.planCreated.set(true);
+  }
+
+  /**
+   * Fase 2: continues a blocked run with the user's answers. When the CLI
+   * session was captured the follow-up prompt is just the answers (the session
+   * holds the full history); otherwise the whole context is rebuilt and the
+   * blocker report + answers are re-included.
+   */
+  protected async continueAgent(): Promise<void> {
+    const config = this.config();
+    const project = this.project();
+    const task = this.task();
+    const answer = this.resumeAnswer().trim();
+    if (!config || !project || !task || !answer || this.agent.phase() !== 'blocked') {
+      return;
+    }
+
+    const followUp = buildFollowUpPrompt({
+      blockers: this.blockers() ?? '',
+      answers: answer,
+      originalSummaryContext: this.summary() ?? '',
+    });
+    const prompt = this.agent.sessionId()
+      ? followUp
+      : `${this.buildPrompt(config.cli, project, task)}\n\n${followUp}`;
+
+    this.resumeAnswer.set('');
+    await this.agent.resume({ config, prompt, answer });
+    if (this.agent.phase() === 'done') {
+      await this.importSummary();
+    }
+  }
+
+  /** Fase 2: imports the summary of a blocked run as it stands. */
+  protected async importAnyway(): Promise<void> {
+    await this.importSummary();
   }
 
   /** Creates the summary note + activity entry, then offers marking done. */

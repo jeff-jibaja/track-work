@@ -21,7 +21,7 @@ import {
 } from '../domain/ports/agent-config.repository';
 import { AgentDetectResult, AgentRunnerPort, AgentRunResult } from '../domain/ports/agent-runner.port';
 import { ParsedAgentOutput, buildSummaryNoteBody, parseAgentOutput } from './agent/agent-output';
-import { parseCliOutput } from '../../electron/agent-cli';
+import { parseCliOutput } from './agent/cli-output';
 import { AgentWorkPhase, detectPhaseFromLog } from './agent/agent-phase';
 
 export type AgentRunPhase =
