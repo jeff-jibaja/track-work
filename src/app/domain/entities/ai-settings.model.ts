@@ -58,7 +58,7 @@ export const AI_PROVIDER_DEFINITIONS: readonly AiProviderDefinition[] = [
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   active: 'ollama',
   providers: {
-    ollama: { baseUrl: 'http://localhost:11434', model: 'llama3.1', apiKey: '' },
+    ollama: { baseUrl: 'http://localhost:11434', model: 'llama3.2:3b', apiKey: '' },
     opencode: { baseUrl: 'https://opencode.ai/zen/v1', model: 'grok-code', apiKey: '' },
     openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', apiKey: '' },
     anthropic: { baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5', apiKey: '' },
