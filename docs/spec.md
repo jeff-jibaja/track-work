@@ -205,6 +205,7 @@ En orden sugerido de impacto/esfuerzo:
 13. **Importar tareas desde Excel/CSV con plantilla descargable** (tareas + subtareas, todo-o-nada, proyecto activo) — HU-020, ✅ hecho.
 14. **Modo de medición por proyecto (puntos u horas)** — HU-021, ✅ hecho (unidad exclusiva, horas en pasos de 0.5, schema v3, sin conversión de datos).
 15. **Agente ejecutor de tareas/subtareas** (delegación a CLI: Claude Code/OpenCode, fases analizar→planificar→ejecutar→resumir, feedback previo y por sesión reanudable) — HU-022, ✅ **hecho (Fases 1–3)**. Solo desktop.
+16. **Ejecución en segundo plano y progreso legible del agente** (runs simultáneos, dock de actividad, timeline de acciones y log técnico opt-in) — HU-023, ✅ **hecho** (2026-12-07). Solo desktop.
 
 ### Fuera de alcance (iteración actual)
 

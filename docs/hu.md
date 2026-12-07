@@ -820,3 +820,37 @@ La persistencia evoluciona de almacenamiento local de navegador a una **base de 
 • Timeout configurable por ejecución; los procesos zombis se terminan al cerrar la app.
 
 **Estado:** ✅ **implementada (Fases 1–3)** — Fase 1: config por proyecto (directorio + CLI) en `meta` de SQLite/localStorage sin cambio de esquema, detección de CLI, lanzamiento headless (`claude --print --output-format stream-json` / `opencode run --format json`, args en array, sin shell) con timeout 15 min y cancelación con kill del árbol de procesos, prompt con contexto + material extra + Q&A previa (secretos jamás salen de la app), nota Markdown de resumen con entregable adjunto (≤8 MB, path-traversal guard), confirmación → `done`, actividad `task/subtask.agent-run`. Fase 2: sesión reanudable — al terminar con `## Blockers`, la app muestra las preguntas y continúa la MISMA sesión CLI con tus respuestas (máx. 5 rondas; fallback a corrida nueva re-incluyendo blockers si el CLI no da sesión). Fase 3: streaming de stdout en vivo con detección de fase (analyzing/planning/executing/summarizing) y `## Plan` → subtareas reales con una entrada de actividad resumen. Solo desktop; requiere CLI instalado/autenticado y directorio de trabajo configurado por proyecto.
+
+### HU-023 – Ejecución en segundo plano y progreso legible del agente
+
+**Como** usuario que delega trabajo a un agente,
+**quiero** que el agente siga trabajando al cerrar la ventana de ejecución, poder iniciar otra actividad mientras corre y ver un resumen legible de lo que está haciendo,
+**para** no quedar bloqueado esperando y entender el avance sin leer logs técnicos del CLI.
+
+**Decisiones de producto (cerradas el 2026-12-07):** un proyecto puede tener **varios runs simultáneos** (registry por run, no un único estado global) · cerrar el modal **no cancela**: el run continúa en segundo plano · un **dock flotante** (“Agent activity”) muestra los runs en curso y los que esperan revisión, con Stop/Dismiss y reapertura del resumen · al mandar a segundo plano desde el detalle de la tarea se cierra también el detalle, porque los `<dialog>` viven en el *top layer* y taparían el dock · el progreso se muestra como **timeline de acciones humanas** (leyendo/editando/ejecutando/buscando/planificando) y el log JSONL queda detrás de un toggle “Technical log”.
+
+**Criterios de Aceptación**
+
+→ **Segundo plano**
+• Se puede cerrar el modal durante la ejecución (“Continue in background” o Escape) sin detener el proceso; el dock aparece al instante con el run activo.
+• Con el run en segundo plano se puede navegar, abrir otra tarea y **lanzar un segundo agente**; ambos aparecen con su propio estado, tiempo transcurrido y acciones.
+• “Stop” detiene únicamente el run seleccionado; los demás siguen intactos.
+• Al terminar en segundo plano, el run queda como **Done — review** / **Needs answers** / **Failed** hasta que el usuario lo abra, importe el resumen y lo cierre; “Dismiss” quita los runs terminados.
+• Al salir de la app se terminan todos los procesos hijos (incluidos los de runs en segundo plano).
+
+→ **Progreso legible**
+• Mientras corre, la UI muestra la fase actual (analizando/planificando/ejecutando/generando entregables), el CLI, el directorio y el tiempo transcurrido.
+• El timeline traduce los eventos del CLI a acciones: “Reading src/app/button.ts”, “Editing …”, “Running npm test”, “Searching for “…””, “Updating the plan”, con contador para acciones consecutivas repetidas (×N).
+• El log técnico JSONL sigue disponible bajo demanda (no por defecto).
+• La detección de fase prioriza las acciones de herramienta sobre el texto del asistente (una frase posterior a una edición no vuelve a “analizando”).
+
+**Criterios Técnicos**
+
+• `AgentRunStore` pasa a ser un registry: `runs` (snapshots inmutables), `focusedId` para la API single-run existente, `activeRuns`/`reviewRuns`, `start()` que devuelve el id **sincrónicamente** y `launch()` que espera el final (compatibilidad).
+• Cada run guarda su `target` (proyecto, tarea/subtarea, asunto, directorio, CLI), permitiendo cerrar el resumen aunque la tarea se haya borrado.
+• El streaming sigue por `runId` de CLI (IPC `agent:output`), con log acotado a 200 líneas y timeline a 120 acciones; ninguna escritura de stores desde el proceso principal.
+• Nuevo módulo puro `agent-activity.ts` (parseo tolerante de claude `assistant/tool_use` y opencode `tool/text`, dedupe y fallback a texto plano) con pruebas unitarias.
+• El dock (`agent-activity-dock`) se monta en la página del tablero, fuera de los diálogos; las carreras de cierre se evitan con el output `detached` del modal de ejecución.
+• El parser de actividad ignora hooks, tool results y eventos de paso; sólo traduce lo que aporta información al usuario.
+
+**Estado:** ✅ **implementada (2026-12-07)** — registry multi-run con `start()`/`launch()`/`focus()`/`dismiss()`, dock flotante con chip (“Agent working…”, “N agents working…”, “N runs to review”), panel con estado/tiempo/Stop/Dismiss y reapertura del run, timeline amigable con iconos y contador, fase derivada de la actividad (fallback al log), log técnico opt-in, cierre del detalle al pasar a segundo plano y limpieza de procesos al salir. Solo desktop.
