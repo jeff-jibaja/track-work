@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { parseJsonResult, postJson as postJsonRequest } from './post-json';
 import {
   AiProviderConfig,
   AiSettings,
@@ -105,38 +106,17 @@ export class HttpProjectTaskAdapter extends ProjectTaskSuggestionPort {
       .trim();
   }
 
+  /**
+   * Shared JSON POST: runs in the Electron main process inside the shell (no
+   * CORS — several providers never answer the browser preflight) and directly
+   * from the renderer on the web.
+   */
   private async postJson(
     url: string,
     body: unknown,
     headers: Readonly<Record<string, string>> = {},
   ): Promise<unknown> {
-    let response: Response;
-
-    try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(60_000),
-      });
-    } catch {
-      throw new Error(
-        'Could not reach the model endpoint. Check the URL, that the model is running, and its CORS configuration.',
-      );
-    }
-
-    if (!response.ok) {
-      const detail = await readError(response);
-      throw new Error(
-        `The model answered ${response.status}.${detail ? ` ${detail}` : ''}`,
-      );
-    }
-
-    try {
-      return (await response.json()) as unknown;
-    } catch {
-      throw new Error('The model returned a response that is not JSON.');
-    }
+    return parseJsonResult(await postJsonRequest(url, body, headers));
   }
 }
 
@@ -148,28 +128,3 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-async function readError(response: Response): Promise<string> {
-  try {
-    const text = await response.text();
-    try {
-      const parsed: unknown = JSON.parse(text);
-      if (isRecord(parsed)) {
-        const error = parsed['error'];
-        if (isRecord(error) && typeof error['message'] === 'string') {
-          return error['message'];
-        }
-        if (typeof error === 'string') {
-          return error;
-        }
-        if (typeof parsed['message'] === 'string') {
-          return parsed['message'];
-        }
-      }
-    } catch {
-      // Plain text error.
-    }
-    return text.slice(0, 200);
-  } catch {
-    return '';
-  }
-}

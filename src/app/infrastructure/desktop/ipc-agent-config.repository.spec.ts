@@ -35,13 +35,13 @@ describe('IpcAgentConfigRepository', () => {
   });
 
   it('round-trips a config through the bridge', async () => {
-    await repository.save('p1', { workingDir: '/repo', cli: 'opencode' });
+    await repository.save('p1', { workingDir: '/repo', cli: 'opencode', autoApprove: true });
 
     expect(bridge.lastSaved).toEqual({
       projectId: 'p1',
-      config: { workingDir: '/repo', cli: 'opencode' },
+      config: { workingDir: '/repo', cli: 'opencode', autoApprove: true },
     });
-    expect(await repository.get('p1')).toEqual({ workingDir: '/repo', cli: 'opencode' });
+    expect(await repository.get('p1')).toEqual({ workingDir: '/repo', cli: 'opencode', autoApprove: true });
   });
 
   it('returns null when the bridge has no config for the project', async () => {

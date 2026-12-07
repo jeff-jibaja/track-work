@@ -102,10 +102,13 @@ export class AgentRunnerService {
       return { ok: false, durationMs: 0, output: '', error: 'Working directory not found.' };
     }
 
-    const { command, args } = buildAgentRunCommand(
+    const { command, args, promptViaStdin } = buildAgentRunCommand(
       request.cli === 'opencode' ? 'opencode' : 'claude',
       String(request.prompt ?? ''),
-      { resumeSessionId: request.resumeSessionId ?? null },
+      {
+        resumeSessionId: request.resumeSessionId ?? null,
+        autoApprove: request.autoApprove !== false,
+      },
     );
     const timeoutMs =
       typeof request.timeoutMs === 'number' && request.timeoutMs > 0
@@ -121,7 +124,7 @@ export class AgentRunnerService {
         // cancel can kill the whole tree with a single negative-pid signal.
         child = spawn(command, args, {
           cwd: workingDir,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: [promptViaStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
           detached: process.platform !== 'win32',
         });
       } catch (error: unknown) {
@@ -135,6 +138,13 @@ export class AgentRunnerService {
       }
 
       this.runs.set(request.runId, { process: child, cancelled: false });
+
+      if (promptViaStdin) {
+        // The prompt goes through stdin (see agent-cli promptViaStdin). An
+        // EPIPE here only means the CLI exited before reading it.
+        child.stdin?.on('error', () => undefined);
+        child.stdin?.end(String(request.prompt ?? ''));
+      }
 
       let output = '';
       let lineBuffer = '';

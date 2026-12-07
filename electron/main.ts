@@ -32,6 +32,14 @@ import { DriveSyncService } from './sync';
 const KEY_FILE = 'key.bin';
 const DB_FILE = 'track-work.sqlite';
 
+/** Headers the AI proxy forwards to providers (auth + Anthropic specifics). */
+const AI_PROXY_ALLOWED_HEADERS = new Set([
+  'authorization',
+  'x-api-key',
+  'anthropic-version',
+  'anthropic-dangerous-direct-browser-access',
+]);
+
 // Set before anything touches userData: safeStorage encrypts key.bin against
 // the app identity, so dev and packaged builds must share the same name or a
 // packaged build could not decrypt a key created by a dev run.
@@ -507,6 +515,57 @@ function registerIpcHandlers(): void {
       fetchOpenCodeModels(baseUrl, apiKey),
   );
 
+  // ---- AI provider proxy ---------------------------------------------------
+  // Providers such as OpenAI, Anthropic or Zhipu never answer the browser
+  // preflight, so a renderer fetch is CORS-rejected inside the shell. The
+  // main process (Node) has no CORS: it performs the POST and returns the raw
+  // status + body. Only http(s) targets and an allowlist of headers are
+  // accepted; `status: 0` reports an unreachable endpoint.
+
+  ipcMain.handle(
+    'request:postJson',
+    async (
+      _event,
+      url: string,
+      body: unknown,
+      headers: Readonly<Record<string, string>>,
+      timeoutMs: number,
+    ): Promise<{ ok: boolean; status: number; bodyText: string }> => {
+      let target: URL;
+      try {
+        target = new URL(url);
+      } catch {
+        return { ok: false, status: 0, bodyText: '' };
+      }
+      if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+        return { ok: false, status: 0, bodyText: '' };
+      }
+
+      const safeHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      };
+      for (const [name, value] of Object.entries(headers ?? {})) {
+        if (AI_PROXY_ALLOWED_HEADERS.has(name.toLowerCase()) && typeof value === 'string') {
+          safeHeaders[name] = value;
+        }
+      }
+
+      const timeout = Math.min(Math.max(timeoutMs || 60_000, 1_000), 180_000);
+      try {
+        const response = await fetch(target.toString(), {
+          method: 'POST',
+          headers: safeHeaders,
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(timeout),
+        });
+        return { ok: response.ok, status: response.status, bodyText: await response.text() };
+      } catch {
+        return { ok: false, status: 0, bodyText: '' };
+      }
+    },
+  );
+
   // ---- Attachments -------------------------------------------------------
   // Keys mirror the web implementation: a note id, or `subtask:<sid>:<aid>`.
 
@@ -720,8 +779,18 @@ function registerIpcHandlers(): void {
       if (typeof projectId !== 'string') {
         return null;
       }
+      // The config is stored as a JSON string: parse it before validating,
+      // otherwise the guard rejects the raw string and the saved config never
+      // loads back (the UI then claims the project has no configuration).
       const raw = await getMeta(requireDb(), `agent_config:${projectId}`);
-      return toAgentConfigPayload(raw);
+      if (!raw) {
+        return null;
+      }
+      try {
+        return toAgentConfigPayload(JSON.parse(raw));
+      } catch {
+        return null;
+      }
     },
   );
 
@@ -967,6 +1036,7 @@ function toAgentConfigPayload(value: unknown): AgentConfigPayload | null {
   return {
     workingDir: workingDir.trim(),
     cli: cli === 'opencode' ? 'opencode' : 'claude',
+    autoApprove: record['autoApprove'] !== false,
   };
 }
 

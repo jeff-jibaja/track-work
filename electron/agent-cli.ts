@@ -35,23 +35,38 @@ export type AgentCliName = 'claude' | 'opencode';
 export interface AgentCommand {
   readonly command: string;
   readonly args: readonly string[];
+  /**
+   * The prompt is written to the child's stdin instead of argv. Required for
+   * claude: `--allowedTools` is a VARIADIC option that swallows every argument
+   * after it (including a trailing prompt), and the CLI then fails with
+   * "Input must be provided either through stdin or as a prompt argument".
+   * Stdin also sidesteps ARG_MAX and quoting issues for very long prompts.
+   */
+  readonly promptViaStdin: boolean;
 }
 
 /** Options for a headless run (Fase 2: session resume). */
 export interface AgentRunOptions {
   /** When set, the CLI continues that session instead of creating a new one. */
   readonly resumeSessionId?: string | null;
+  /**
+   * Let the CLI edit files and run commands without asking. Headless runs
+   * cannot answer permission prompts, so without this the agent can only READ:
+   * claude silently denies Write/Edit/Bash and still claims success. Defaults
+   * to `true` (only an explicit `false` disables it).
+   */
+  readonly autoApprove?: boolean;
 }
 
 /** `claude --version` / `opencode --version`, used to detect the binary. */
 export function buildAgentVersionCommand(cli: AgentCliName): AgentCommand {
-  return { command: cli, args: ['--version'] };
+  return { command: cli, args: ['--version'], promptViaStdin: false };
 }
 
 /**
- * Headless run command; the FULL prompt is the last argv entry. JSONL output
- * is requested from both CLIs so the session id can be captured (Fase 2) and
- * stdout lines stream as events (Fase 3).
+ * Headless run command. JSONL output is requested from both CLIs so the
+ * session id can be captured (Fase 2) and stdout lines stream as events
+ * (Fase 3). For claude the prompt travels via stdin (see `promptViaStdin`).
  */
 export function buildAgentRunCommand(
   cli: AgentCliName,
@@ -59,23 +74,32 @@ export function buildAgentRunCommand(
   options: AgentRunOptions = {},
 ): AgentCommand {
   const resume = options.resumeSessionId ?? null;
+  const autoApprove = options.autoApprove !== false;
   switch (cli) {
     case 'claude': {
       // stream-json needs --verbose; each event is one JSON line on stdout.
       const args = ['--print', '--output-format', 'stream-json', '--verbose'];
+      if (autoApprove) {
+        // Headless runs cannot answer prompts: without these, Write/Edit/Bash
+        // are silently denied and the agent only reads.
+        args.push('--permission-mode', 'acceptEdits', '--allowedTools', 'Bash,Read,Edit,Write,Glob,Grep');
+      }
       if (resume) {
         args.push('--resume', resume);
       }
-      args.push(prompt);
-      return { command: 'claude', args };
+      return { command: 'claude', args, promptViaStdin: true };
     }
     case 'opencode': {
       const args = ['run', '--format', 'json'];
+      if (autoApprove) {
+        // Auto-approve permissions that are not explicitly denied.
+        args.push('--auto');
+      }
       if (resume) {
         args.push('--session', resume);
       }
       args.push(prompt);
-      return { command: 'opencode', args };
+      return { command: 'opencode', args, promptViaStdin: false };
     }
   }
 }

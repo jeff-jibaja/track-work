@@ -62,6 +62,10 @@ const bridge: TrackworkBridge = {
   backup: {
     import: (backup) => ipcRenderer.invoke('backup:import', backup),
   },
+  request: {
+    postJson: (url, body, headers, timeoutMs) =>
+      ipcRenderer.invoke('request:postJson', url, body, headers, timeoutMs),
+  },
   agent: {
     detect: (cli) => ipcRenderer.invoke('agent:detect', cli),
     run: (request) => ipcRenderer.invoke('agent:run', request),

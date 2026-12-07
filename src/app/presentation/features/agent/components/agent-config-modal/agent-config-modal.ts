@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { AGENT_CLIS, AgentCli } from '../../../../../domain/ports/agent-config.repository';
+import { AGENT_CLIS, AgentCli, AgentConfig } from '../../../../../domain/ports/agent-config.repository';
 import { AgentRunStore } from '../../../../../application/agent-run.store';
 import { Project } from '../../../../../domain/entities/project.model';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
@@ -42,6 +42,18 @@ import { ModalComponent } from '../../../../shared/ui/modal/modal';
         </select>
       </label>
 
+      <label class="field field--check">
+        <input
+          type="checkbox"
+          [checked]="autoApprove()"
+          (change)="autoApprove.set($any($event.target).checked)"
+        />
+        <span>
+          Let the agent edit files and run commands in the working directory.
+          Headless runs cannot answer permission prompts; off means read-only.
+        </span>
+      </label>
+
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
       }
@@ -60,7 +72,7 @@ import { ModalComponent } from '../../../../shared/ui/modal/modal';
 export class AgentConfigModalComponent {
   readonly project = input.required<Project>();
   /** Pre-fills the form; set when opened from the Run flow. */
-  readonly initial = input<{ workingDir: string; cli: AgentCli } | null>(null);
+  readonly initial = input<AgentConfig | null>(null);
 
   readonly closed = output<void>();
   /** Emitted after a successful save so the Run flow can continue. */
@@ -71,6 +83,8 @@ export class AgentConfigModalComponent {
   protected readonly clis = AGENT_CLIS;
   protected readonly workingDir = signal(this.initial()?.workingDir ?? '');
   protected readonly cli = signal<AgentCli>(this.initial()?.cli ?? 'claude');
+  /** On by default: a read-only executor cannot implement anything. */
+  protected readonly autoApprove = signal(this.initial()?.autoApprove !== false);
   protected readonly error = signal<string | null>(null);
 
   protected async save(): Promise<void> {
@@ -80,7 +94,11 @@ export class AgentConfigModalComponent {
       return;
     }
 
-    await this.agent.saveConfig(this.project().id, { workingDir, cli: this.cli() });
+    await this.agent.saveConfig(this.project().id, {
+      workingDir,
+      cli: this.cli(),
+      autoApprove: this.autoApprove(),
+    });
     this.saved.emit();
     this.closed.emit();
   }

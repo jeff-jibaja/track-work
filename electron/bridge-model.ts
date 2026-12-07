@@ -175,6 +175,8 @@ export type AgentCliName = 'claude' | 'opencode';
 export interface AgentConfigPayload {
   readonly workingDir: string;
   readonly cli: AgentCliName;
+  /** Let the CLI edit files and run commands without prompts (default true). */
+  readonly autoApprove?: boolean;
 }
 
 export interface AgentDetectResultPayload {
@@ -192,6 +194,8 @@ export interface AgentRunRequestPayload {
   readonly timeoutMs?: number;
   /** Fase 2: continue this CLI session instead of starting a fresh one. */
   readonly resumeSessionId?: string | null;
+  /** Let the CLI edit files and run commands without prompts (default true). */
+  readonly autoApprove?: boolean;
 }
 
 /** One streamed stdout line of an in-flight run (Fase 3). */
@@ -301,5 +305,19 @@ export interface TrackworkBridge {
    */
   readonly backup: {
     import(backup: WorkspaceBackupPayload): Promise<BackupImportResult>;
+  };
+  /**
+   * AI provider calls run in the MAIN process (Node has no CORS): several
+   * providers (OpenAI, Anthropic, Zhipu…) never answer the browser preflight,
+   * so a renderer `fetch` is always rejected inside the shell. Returns the raw
+   * status + body text; `status: 0` means the endpoint was unreachable.
+   */
+  readonly request: {
+    postJson(
+      url: string,
+      body: unknown,
+      headers: Readonly<Record<string, string>>,
+      timeoutMs: number,
+    ): Promise<{ ok: boolean; status: number; bodyText: string }>;
   };
 }
