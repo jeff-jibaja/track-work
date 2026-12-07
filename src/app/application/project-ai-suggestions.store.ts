@@ -12,6 +12,7 @@ import {
 } from '../domain/entities/project-task-suggestion.model';
 import { ProjectTaskSuggestionContext } from '../domain/ports/project-task-suggestion.port';
 import { SuggestProjectTasksUseCase } from './use-cases/suggest-project-tasks.use-case';
+import { AI_REQUEST_TIMEOUT_MS } from '../infrastructure/ai/post-json';
 import { extractAttachmentContext } from '../infrastructure/ai/extract-attachment-context';
 
 /** Lifecycle of the HU-018 panel. */
@@ -231,12 +232,14 @@ export class ProjectAiSuggestionsStore {
     this.errorState.set(null);
     this.selectedState.set([]);
 
+    const request = this.useCase.execute(
+      context,
+      this.historyState(),
+      this.settings.settings(),
+    );
+
     try {
-      const reply = await this.useCase.execute(
-        context,
-        this.historyState(),
-        this.settings.settings(),
-      );
+      const reply = await this.withTimeout(request, AI_REQUEST_TIMEOUT_MS);
 
       if (reply.kind === 'questions') {
         if (this.clarificationRound() >= MAX_CLARIFICATION_ROUNDS) {
@@ -271,5 +274,35 @@ export class ProjectAiSuggestionsStore {
       );
       this.statusState.set('error');
     }
+  }
+
+  /**
+   * Garantiza que la petición al modelo siempre se resuelva: si el proveedor
+   * no responde (endpoint sin respuesta, modelo cargándose, tasa limitada…)
+   * la promesa rechaza tras `ms` y el store pasa a `error` en vez de quedar
+   * en `loading` para siempre.
+   */
+  private withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+    return new Promise((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const settle = (value: T) => {
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const fail = (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      promise.then(settle, fail);
+      timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `The model did not answer in ${Math.round(ms / 1000)} s. Verify the endpoint or open AI settings.`,
+            ),
+          ),
+        ms,
+      );
+    });
   }
 }

@@ -185,6 +185,16 @@ interface ConversationEntry {
             <button appButton variant="dark" size="sm" type="button" (click)="ai.retry()">
               Retry
             </button>
+            <button
+              appButton
+              variant="ghost"
+              size="sm"
+              type="button"
+              (click)="configureRequested.emit()"
+            >
+              <app-icon name="settings" [size]="11" />
+              Open AI settings
+            </button>
           </footer>
         }
       </div>
