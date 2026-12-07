@@ -1,0 +1,1344 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>TrackWork — propuestas de rediseño</title>
+    <style>
+      /* ---- Real tokens from src/styles/themes.css (dark palette) ---------- */
+      :root {
+        --accent: #ccff00;
+        --accent-ink: #161b04;
+        --accent-soft: #9fd400;
+        --ink: #eef3ef;
+        --ink-2: #c6d1ca;
+        --muted: #9aa69e;
+        --tint: #dbe6df;
+        --glass: #2a352e;
+        --glass-edge: rgba(255, 255, 255, 0.09);
+        --surface-solid: #202923;
+        --shadow: #000000;
+        --ink-inverse: #141a17;
+        --panel: color-mix(in srgb, var(--glass) 60%, transparent);
+        --card: color-mix(in srgb, var(--glass) 72%, transparent);
+        --hair: color-mix(in srgb, var(--tint) 9%, transparent);
+        --bg-orb-1: #1e2822;
+        --bg-orb-2: #17211b;
+        --bg-orb-3: #141d17;
+        --radius-xl: 36px;
+        --radius-lg: 26px;
+        --radius-md: 18px;
+        --radius-pill: 999px;
+        --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+        color-scheme: dark;
+        scrollbar-color: #5f6a63 transparent;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        font-family:
+          'Segoe UI Variable Display', 'Segoe UI', Inter, system-ui, -apple-system,
+          'Helvetica Neue', Arial, sans-serif;
+        font-weight: 300;
+        color: var(--ink);
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        background:
+          radial-gradient(
+            1200px 720px at 6% -12%,
+            var(--bg-orb-1) 0%,
+            color-mix(in srgb, var(--bg-orb-1) 0%, transparent) 62%
+          ),
+          radial-gradient(
+            900px 620px at 102% -4%,
+            var(--bg-orb-2) 0%,
+            color-mix(in srgb, var(--bg-orb-2) 0%, transparent) 58%
+          ),
+          radial-gradient(
+            1100px 820px at 46% 118%,
+            var(--bg-orb-3) 0%,
+            color-mix(in srgb, var(--bg-orb-3) 0%, transparent) 62%
+          ),
+          linear-gradient(158deg, #181e1a 0%, #151b17 38%, #10150f 100%);
+      }
+
+      .icon {
+        width: 13px;
+        height: 13px;
+        flex: none;
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        height: 100vh;
+      }
+
+      /* ------------------------------- sidebar ---------------------------- */
+      .sidebar {
+        height: 100vh;
+        padding: 22px 0 22px 22px;
+      }
+
+      .sidebar__panel {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        height: 100%;
+        padding: 20px 16px;
+        border: 1px solid var(--glass-edge);
+        border-radius: var(--radius-lg);
+        background: var(--panel);
+        box-shadow:
+          0 40px 70px -48px color-mix(in srgb, var(--shadow) 50%, transparent),
+          inset 0 1px 0 var(--glass-edge);
+      }
+
+      .sidebar__head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding: 2px 6px 0;
+      }
+
+      .kicker {
+        margin: 0 0 6px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+
+      .sidebar__title {
+        margin: 0;
+        font-size: 21px;
+        font-weight: 400;
+        letter-spacing: -0.02em;
+      }
+
+      .badge {
+        min-width: 26px;
+        padding: 4px 9px;
+        border: 1px solid var(--hair);
+        border-radius: var(--radius-pill);
+        color: var(--ink-2);
+        font-size: 11px;
+        font-weight: 500;
+        text-align: center;
+      }
+
+      .tree {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 2px;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        list-style: none;
+      }
+
+      .proj {
+        padding: 9px 8px;
+        border: 1px solid transparent;
+        border-radius: 13px;
+      }
+
+      .proj--active {
+        border-color: var(--hair);
+        background: color-mix(in srgb, var(--tint) 8%, transparent);
+      }
+
+      .proj__row {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        min-width: 0;
+      }
+
+      .proj__chev {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 15px;
+        height: 15px;
+        margin-top: 2px;
+        color: var(--muted);
+        flex: none;
+      }
+
+      .proj__chev--open {
+        transform: rotate(90deg);
+      }
+
+      .proj__title {
+        margin: 0;
+        font-size: 12.5px;
+        font-weight: 400;
+        line-height: 1.4;
+        color: var(--ink-2);
+      }
+
+      .proj--active .proj__title {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .proj__meta {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 10.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .mini-bar {
+        width: 30px;
+        height: 3px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--tint) 16%, transparent);
+        overflow: hidden;
+      }
+
+      .mini-bar i {
+        display: block;
+        width: 0;
+        height: 100%;
+        background: var(--accent);
+      }
+
+      .sidebar__footer {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding-top: 12px;
+        border-top: 1px solid var(--hair);
+      }
+
+      .side-action {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        padding: 8px 9px;
+        border: 0;
+        border-radius: 11px;
+        background: transparent;
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 12px;
+        text-align: left;
+      }
+
+      .side-action--accent {
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 600;
+      }
+
+      /* --------------------------------- main ----------------------------- */
+      .main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        height: 100vh;
+        padding: 26px 34px 22px 28px;
+        overflow: hidden;
+      }
+
+      .head__row {
+        display: flex;
+        align-items: flex-start;
+        gap: 28px;
+      }
+
+      .head__lead {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 26px;
+        font-weight: 400;
+        line-height: 1.16;
+        letter-spacing: -0.025em;
+      }
+
+      .dates {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        margin: 9px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .actions {
+        display: flex;
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        gap: 7px;
+        justify-content: flex-end;
+        max-width: 100%;
+      }
+
+      .btn {
+        display: inline-flex;
+        gap: 7px;
+        align-items: center;
+        padding: 8px 13px;
+        border: 1px solid color-mix(in srgb, var(--ink) 13%, transparent);
+        border-radius: var(--radius-pill);
+        background: color-mix(in srgb, var(--glass) 26%, transparent);
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .btn--sm {
+        padding: 6px 11px;
+        font-size: 11px;
+      }
+
+      .btn--dark {
+        border-color: transparent;
+        background: var(--ink);
+        color: var(--ink-inverse);
+        font-weight: 600;
+      }
+
+      .btn--ghost {
+        background: transparent;
+      }
+
+      /* ------------------------------- markdown --------------------------- */
+      .markdown {
+        color: var(--ink-2);
+        font-size: 12.5px;
+        line-height: 1.58;
+        overflow-wrap: anywhere;
+      }
+
+      .markdown > :first-child {
+        margin-top: 0;
+      }
+
+      .markdown > :last-child {
+        margin-bottom: 0;
+      }
+
+      .markdown p {
+        margin: 0 0 0.62em;
+      }
+
+      .markdown h3 {
+        margin: 1em 0 0.42em;
+        color: var(--ink);
+        font-size: 1.06em;
+        font-weight: 600;
+      }
+
+      .markdown strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .markdown ul,
+      .markdown ol {
+        margin: 0 0 0.7em;
+        padding-left: 1.35em;
+      }
+
+      .markdown li {
+        margin: 0.16em 0;
+      }
+
+      .markdown li::marker {
+        color: var(--muted);
+      }
+
+      .markdown ul ul {
+        margin: 0.2em 0 0.2em;
+      }
+
+      .markdown code {
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--tint) 11%, transparent);
+        color: var(--ink);
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 0.9em;
+      }
+
+      .markdown pre {
+        margin: 0 0 0.7em;
+        padding: 10px 12px;
+        border: 1px solid var(--hair);
+        border-radius: 10px;
+        background: color-mix(in srgb, #000 26%, transparent);
+        overflow: auto;
+      }
+
+      .markdown pre code {
+        padding: 0;
+        background: transparent;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .markdown blockquote {
+        margin: 0 0 0.7em;
+        padding: 2px 0 2px 11px;
+        border-left: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+        color: var(--muted);
+      }
+
+      .markdown .checks {
+        padding-left: 0;
+        list-style: none;
+      }
+
+      .markdown .checks li {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+      }
+
+      .cb {
+        flex: none;
+        width: 12px;
+        height: 12px;
+        margin-top: 3px;
+        border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+        border-radius: 3px;
+        accent-color: var(--accent);
+      }
+
+      .cb--on {
+        border-color: var(--accent);
+        background: var(--accent);
+        box-shadow: inset 0 0 0 2px var(--surface-solid);
+      }
+
+      /* -------------------------------- progress -------------------------- */
+      .bar {
+        display: flex;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--tint) 15%, transparent);
+        overflow: hidden;
+      }
+
+      .bar i {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+      }
+
+      .dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin-right: 7px;
+        border-radius: 50%;
+        vertical-align: middle;
+      }
+
+      .dot--todo {
+        background: color-mix(in srgb, var(--tint) 38%, transparent);
+      }
+
+      .dot--doing {
+        background: color-mix(in srgb, var(--accent) 45%, var(--muted));
+      }
+
+      .dot--done {
+        background: var(--accent);
+      }
+
+      /* ------------------------------- board ------------------------------ */
+      .board {
+        display: grid;
+        flex: 1 1 auto;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+        min-height: 0;
+        margin-top: 16px;
+      }
+
+      .col {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        padding: 18px 18px 16px;
+        border: 1px solid var(--glass-edge);
+        border-radius: var(--radius-lg);
+        background: var(--panel);
+        box-shadow:
+          0 40px 70px -48px color-mix(in srgb, var(--shadow) 50%, transparent),
+          inset 0 1px 0 var(--glass-edge);
+      }
+
+      .col__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+
+      .col__title {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 10.5px;
+        font-weight: 500;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      .col__points {
+        color: var(--muted);
+        font-size: 10.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .col__body {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 11px;
+        min-height: 0;
+      }
+
+      .card {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 14px 15px;
+        border: 1px solid color-mix(in srgb, var(--glass) 82%, transparent);
+        border-radius: var(--radius-md);
+        background: var(--card);
+        box-shadow: 0 14px 28px -24px color-mix(in srgb, var(--shadow) 85%, transparent);
+      }
+
+      .card--accent {
+        border-color: transparent;
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+
+      .card h4 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.35;
+        letter-spacing: -0.005em;
+      }
+
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.45;
+      }
+
+      .card--accent p {
+        color: color-mix(in srgb, var(--accent-ink) 65%, transparent);
+      }
+
+      .card__foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 2px;
+      }
+
+      .chip {
+        padding: 3px 8px;
+        border: 1px solid var(--hair);
+        border-radius: 999px;
+        color: var(--muted);
+        font-size: 9.5px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .card--accent .chip {
+        border-color: color-mix(in srgb, var(--accent-ink) 18%, transparent);
+        color: color-mix(in srgb, var(--accent-ink) 70%, transparent);
+      }
+
+      .empty {
+        display: flex;
+        flex: 1 1 auto;
+        align-items: flex-start;
+        justify-content: center;
+        padding-top: 26px;
+        color: color-mix(in srgb, var(--muted) 58%, transparent);
+        font-size: 11px;
+      }
+
+      /* ---------------------------- option A ------------------------------ */
+      .desc-clamp {
+        position: relative;
+        margin-top: 12px;
+        max-width: 760px;
+      }
+
+      .desc-clamp .markdown {
+        max-height: 60px;
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent 100%);
+        mask-image: linear-gradient(180deg, #000 58%, transparent 100%);
+      }
+
+      .more {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        margin-top: 8px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--accent);
+        font: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .strip {
+        display: flex;
+        gap: 22px;
+        align-items: center;
+        margin-top: 14px;
+        padding: 13px 20px;
+        border: 1px solid var(--glass-edge);
+        border-radius: 20px;
+        background: var(--panel);
+        box-shadow: inset 0 1px 0 var(--glass-edge);
+      }
+
+      .strip__figure {
+        display: flex;
+        align-items: baseline;
+        gap: 1px;
+        color: var(--accent);
+        font-size: 30px;
+        font-weight: 300;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .strip__figure em {
+        color: var(--muted);
+        font-size: 13px;
+        font-style: normal;
+      }
+
+      .strip__mid {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .strip__labels {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .strip__counts {
+        display: flex;
+        gap: 16px;
+        flex: 0 0 auto;
+        color: var(--muted);
+        font-size: 11.5px;
+      }
+
+      .strip__counts b {
+        margin-left: 4px;
+        color: var(--ink);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------------------------- option B ------------------------------ */
+      .unified {
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.85fr);
+        gap: 26px;
+        flex: none;
+        height: 320px;
+        padding: 22px 24px;
+        border: 1px solid var(--glass-edge);
+        border-radius: var(--radius-xl);
+        background: var(--panel);
+        box-shadow:
+          0 40px 70px -48px color-mix(in srgb, var(--shadow) 60%, transparent),
+          inset 0 1px 0 var(--glass-edge);
+      }
+
+      .unified__left {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .unified__left h1 {
+        font-size: 23px;
+      }
+
+      .unified__desc-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 14px;
+        margin-top: 14px;
+        padding-top: 11px;
+        border-top: 1px solid var(--hair);
+      }
+
+      .section-label {
+        margin: 0;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+
+      .unified__desc {
+        flex: 1 1 auto;
+        min-height: 0;
+        margin-top: 8px;
+        padding-right: 10px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #5f6a63 transparent;
+        overscroll-behavior: contain;
+      }
+
+      .unified__progress {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        justify-content: center;
+        gap: 12px;
+        min-height: 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--hair);
+      }
+
+      .segmented {
+        display: flex;
+        gap: 2px;
+        height: 26px;
+      }
+
+      .segmented i {
+        flex: 1;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--tint) 9%, transparent);
+      }
+
+      .unified__right {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: stretch;
+        min-width: 0;
+        padding-left: 24px;
+        border-left: 1px solid var(--hair);
+      }
+
+      .unified__right .actions {
+        justify-content: flex-start;
+      }
+
+      .figure {
+        display: flex;
+        align-items: flex-start;
+        gap: 2px;
+        color: var(--ink);
+        font-size: 40px;
+        font-weight: 300;
+        line-height: 0.9;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .figure em {
+        margin-top: 0.1em;
+        color: var(--muted);
+        font-size: 15px;
+        font-style: normal;
+        font-weight: 400;
+        letter-spacing: 0;
+      }
+
+      .figure__caption {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .figure__caption b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+        color: var(--muted);
+        font-size: 11.5px;
+      }
+
+      .legend b {
+        margin-left: 4px;
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      /* ---------------------------- option C ------------------------------ */
+      .drawer {
+        position: fixed;
+        top: 76px;
+        right: 18px;
+        bottom: 18px;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        width: 424px;
+        padding: 22px 24px;
+        border: 1px solid var(--glass-edge);
+        border-radius: var(--radius-lg);
+        background: color-mix(in srgb, var(--glass) 96%, transparent);
+        box-shadow:
+          -50px 30px 110px -40px color-mix(in srgb, #000 80%, transparent),
+          inset 0 1px 0 var(--glass-edge);
+      }
+
+      .drawer__head {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--hair);
+      }
+
+      .drawer__head h2 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .drawer__close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--hair);
+        border-radius: 50%;
+        background: transparent;
+        color: var(--ink-2);
+      }
+
+      .drawer__body {
+        flex: 1 1 auto;
+        min-height: 0;
+        margin-top: 16px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #5f6a63 transparent;
+      }
+
+      .scrim {
+        position: fixed;
+        inset: 108px 0 0 320px;
+        z-index: 4;
+        background: color-mix(in srgb, #000 34%, transparent);
+        backdrop-filter: blur(1.5px);
+      }
+
+      .board--dim {
+        filter: saturate(0.75);
+      }
+
+      .variant {
+        display: none;
+      }
+
+      .variant--active {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-chevron" viewBox="0 0 24 24">
+        <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24">
+        <rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M8 3.5v3M16 3.5v3M3.5 10h17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24">
+        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v10m0 0l4-4m-4 4l-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 15V5m0 0L8 9m4-4l4 4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-note" viewBox="0 0 24 24">
+        <path d="M6 4h9l4 4v12H6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M14 4v5h5M9 13h6M9 16.5h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24">
+        <path d="M4 20l4.2-1 10-10-3.2-3.2-10 10L4 20z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M14 6.5l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24">
+        <path d="M7 18h10a4 4 0 000-8 6 6 0 00-11.6 1.6A3.2 3.2 0 007 18z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-backup" viewBox="0 0 24 24">
+        <path d="M5 8v10h14V8M5 8l2-3h10l2 3M5 8h14M10 12h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 3.5h8l4 4v13H6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M14 3.5v4.5h4.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M12 5v14m0 0l-5-5m5 5l5-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+    </svg>
+
+    <template id="desc-summary-template">
+      <p>
+        <strong>Como</strong> gestor de siniestros, quiero visualizar el checklist de documentos
+        requeridos para la cobertura asociada a la solicitud, <em>para</em> validar que el
+        expediente cuente con la documentación necesaria antes de enviarlo a la bandeja de
+        Mendix, y así evitar rechazos por expedientes incompletos o con documentación vencida.
+      </p>
+    </template>
+
+    <template id="desc-template">
+      <p>
+        <strong>Como</strong> gestor de siniestros, quiero visualizar el checklist de documentos
+        requeridos para la cobertura asociada a la solicitud, <em>para</em> validar que el
+        expediente cuente con la documentación necesaria.
+      </p>
+      <h3>Descripción funcional</h3>
+      <p>
+        Al ingresar a la pestaña <strong>Documentos</strong> del detalle de una solicitud, el
+        sistema deberá mostrar un checklist con los documentos requeridos según la cobertura
+        vigente.
+      </p>
+      <ul>
+        <li>Documento de identidad del asegurado</li>
+        <li>Certificado de cobertura con <code>codigo_cobertura</code></li>
+        <li>
+          Formulario de reclamo
+          <ul>
+            <li>Firmado por el asegurado</li>
+            <li>Con fecha vigente</li>
+          </ul>
+        </li>
+      </ul>
+      <blockquote>
+        <p>Los documentos se obtienen de la parametrización vigente de la cobertura.</p>
+      </blockquote>
+      <h3>Criterios de aceptación</h3>
+      <ul class="checks">
+        <li><span class="cb cb--on"></span><span>Checklist visible al abrir la pestaña</span></li>
+        <li><span class="cb"></span><span>Documento pendiente resaltado</span></li>
+        <li><span class="cb"></span><span>Estado sincronizado con la bandeja</span></li>
+      </ul>
+      <pre><code>SELECT documento, obligatorio
+FROM cobertura_documento
+WHERE cobertura_id = 123456789;</code></pre>
+    </template>
+
+    <div class="app">
+      <!-- ------------------------------ sidebar ------------------------- -->
+      <aside class="sidebar">
+        <div class="sidebar__panel">
+          <div class="sidebar__head">
+            <div>
+              <p class="kicker">Workspace</p>
+              <h2 class="sidebar__title">Projects</h2>
+            </div>
+            <span class="badge">4</span>
+          </div>
+
+          <ul class="tree">
+            <li class="proj">
+              <div class="proj__row">
+                <span class="proj__chev proj__chev--open">
+                  <svg class="icon"><use href="#i-chevron" /></svg>
+                </span>
+                <div>
+                  <p class="proj__title">Siniestros</p>
+                  <p class="proj__meta"><span class="mini-bar"><i></i></span>0% · 2 tasks · 7 pts</p>
+                </div>
+              </div>
+            </li>
+            <li class="proj proj--active" style="margin-left: 0.9rem">
+              <div class="proj__row">
+                <span class="proj__chev">
+                  <svg class="icon"><use href="#i-chevron" /></svg>
+                </span>
+                <div>
+                  <p class="proj__title">
+                    Documentos | Visualizar checklist de documentos requeridos
+                  </p>
+                  <p class="proj__meta"><span class="mini-bar"><i></i></span>0% · 1 task · 3 pts</p>
+                </div>
+              </div>
+            </li>
+            <li class="proj" style="margin-left: 0.9rem">
+              <div class="proj__row">
+                <span class="proj__chev">
+                  <svg class="icon"><use href="#i-chevron" /></svg>
+                </span>
+                <div>
+                  <p class="proj__title">Sprint 23</p>
+                  <p class="proj__meta"><span class="mini-bar"><i></i></span>0% · 1 task · 4 pts</p>
+                </div>
+              </div>
+            </li>
+            <li class="proj">
+              <div class="proj__row">
+                <span class="proj__chev proj__chev--open">
+                  <svg class="icon"><use href="#i-chevron" /></svg>
+                </span>
+                <div>
+                  <p class="proj__title">Sprint 24</p>
+                  <p class="proj__meta"><span class="mini-bar"><i></i></span>0% · 1 task · 3 pts</p>
+                </div>
+              </div>
+            </li>
+          </ul>
+
+          <div class="sidebar__footer">
+            <button class="side-action">
+              <svg class="icon"><use href="#i-cloud" /></svg>
+              Cloud sync
+            </button>
+            <button class="side-action">
+              <svg class="icon"><use href="#i-plus" /></svg>
+              New project
+            </button>
+            <button class="side-action">
+              <svg class="icon"><use href="#i-backup" /></svg>
+              Export backup
+            </button>
+            <button class="side-action">
+              <svg class="icon"><use href="#i-upload" /></svg>
+              Import backup
+            </button>
+            <button class="side-action side-action--accent">
+              <svg class="icon"><use href="#i-sparkles" /></svg>
+              AI settings
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ============================ OPTION A ========================== -->
+      <main class="main variant" data-variant="a">
+        <header>
+          <div class="head__row">
+            <div class="head__lead">
+              <p class="kicker">Part of Siniestros</p>
+              <h1>Documentos | Visualizar checklist de documentos requeridos</h1>
+              <p class="dates">
+                <svg class="icon"><use href="#i-calendar" /></svg>
+                1 nov 2026 – Open ended
+              </p>
+            </div>
+            <div class="actions">
+              <button class="btn btn--dark">
+                <svg class="icon"><use href="#i-sparkles" /></svg>
+                Suggest with AI
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-download" /></svg>
+                Download template
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-upload" /></svg>
+                Import tasks
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-note" /></svg>
+                Notes &amp; history
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-edit" /></svg>
+                Edit
+              </button>
+            </div>
+          </div>
+
+          <div class="desc-clamp">
+            <article class="markdown" data-desc data-desc-clamp></article>
+            <button class="more">
+              Ver descripción completa
+              <svg class="icon" style="width: 11px; height: 11px"><use href="#i-arrow" /></svg>
+            </button>
+          </div>
+        </header>
+
+        <section class="strip">
+          <div class="strip__figure">0<em>%</em></div>
+          <div class="strip__mid">
+            <div class="strip__labels"><span>Progress</span><span>0 of 3 pts</span></div>
+            <div class="bar"><i style="width: 0%"></i></div>
+          </div>
+          <div class="strip__counts">
+            <span><i class="dot dot--todo"></i>To do <b>1</b></span>
+            <span><i class="dot dot--doing"></i>In progress <b>0</b></span>
+            <span><i class="dot dot--done"></i>Done <b>0</b></span>
+          </div>
+        </section>
+
+        <div class="board" data-board></div>
+      </main>
+
+      <!-- ============================ OPTION B ========================== -->
+      <main class="main variant" data-variant="b">
+        <header class="unified">
+          <div class="unified__left">
+            <p class="kicker">Part of Siniestros</p>
+            <h1>Documentos | Visualizar checklist de documentos requeridos</h1>
+            <p class="dates">
+              <svg class="icon"><use href="#i-calendar" /></svg>
+              1 nov 2026 – Open ended
+            </p>
+
+            <div class="unified__desc-head">
+              <p class="section-label">Description</p>
+              <div class="actions">
+                <button class="btn btn--sm btn--ghost">
+                  <svg class="icon"><use href="#i-note" /></svg>
+                  Notes &amp; history
+                </button>
+                <button class="btn btn--sm btn--ghost">
+                  <svg class="icon"><use href="#i-edit" /></svg>
+                  Edit
+                </button>
+              </div>
+            </div>
+
+            <article class="markdown unified__desc" data-desc></article>
+          </div>
+
+          <div class="unified__right">
+            <div class="actions">
+              <button class="btn btn--sm btn--dark">
+                <svg class="icon"><use href="#i-sparkles" /></svg>
+                Suggest with AI
+              </button>
+              <button class="btn btn--sm">
+                <svg class="icon"><use href="#i-download" /></svg>
+                Download template
+              </button>
+              <button class="btn btn--sm">
+                <svg class="icon"><use href="#i-upload" /></svg>
+                Import tasks
+              </button>
+            </div>
+
+            <div class="unified__progress">
+              <div class="figure">0<em>%</em></div>
+              <p class="figure__caption"><b>0 of 3</b> points completed</p>
+              <div class="segmented" aria-hidden="true">
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              </div>
+              <ul class="legend">
+                <li><i class="dot dot--todo"></i>To do <b>1</b></li>
+                <li><i class="dot dot--doing"></i>In progress <b>0</b></li>
+                <li><i class="dot dot--done"></i>Done <b>0</b></li>
+              </ul>
+            </div>
+          </div>
+        </header>
+
+        <div class="board" data-board></div>
+      </main>
+
+      <!-- ============================ OPTION C ========================== -->
+      <main class="main variant" data-variant="c">
+        <header>
+          <div class="head__row">
+            <div class="head__lead">
+              <p class="kicker">Part of Siniestros</p>
+              <h1>Documentos | Visualizar checklist de documentos requeridos</h1>
+              <p class="dates">
+                <svg class="icon"><use href="#i-calendar" /></svg>
+                1 nov 2026 – Open ended
+                <button class="btn btn--sm btn--dark" style="margin-left: 6px">
+                  <svg class="icon"><use href="#i-file" /></svg>
+                  Descripción
+                </button>
+              </p>
+            </div>
+            <div class="actions">
+              <button class="btn btn--dark">
+                <svg class="icon"><use href="#i-sparkles" /></svg>
+                Suggest with AI
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-download" /></svg>
+                Download template
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-upload" /></svg>
+                Import tasks
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-note" /></svg>
+                Notes &amp; history
+              </button>
+              <button class="btn">
+                <svg class="icon"><use href="#i-edit" /></svg>
+                Edit
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <section class="strip" style="padding: 10px 18px; margin-top: 12px">
+          <div class="strip__figure" style="font-size: 24px">0<em>%</em></div>
+          <div class="strip__mid">
+            <div class="strip__labels"><span>Progress</span><span>0 of 3 pts</span></div>
+            <div class="bar"><i style="width: 0%"></i></div>
+          </div>
+          <div class="strip__counts">
+            <span><i class="dot dot--todo"></i>To do <b>1</b></span>
+            <span><i class="dot dot--doing"></i>In progress <b>0</b></span>
+            <span><i class="dot dot--done"></i>Done <b>0</b></span>
+          </div>
+        </section>
+
+        <div class="board board--dim" data-board></div>
+
+        <div class="scrim"></div>
+        <aside class="drawer">
+          <div class="drawer__head">
+            <h2>Descripción</h2>
+            <button class="drawer__close">
+              <svg class="icon"><use href="#i-close" /></svg>
+            </button>
+          </div>
+          <article class="markdown drawer__body" data-desc></article>
+        </aside>
+      </main>
+    </div>
+
+    <script>
+      const BOARD = `
+        <section class="col">
+          <header class="col__head">
+            <h3 class="col__title"><i class="dot dot--todo"></i>To do</h3>
+            <span class="col__points">3 pts</span>
+          </header>
+          <div class="col__body">
+            <article class="card">
+              <h4>Ajuste de la API de búsqueda de solicitudes para la bandeja de Mendix</h4>
+              <p>Filtrar por estado y cobertura sin romper la paginación existente.</p>
+              <div class="card__foot">
+                <span class="chip">HU-020</span>
+                <span class="col__points">3 pts</span>
+              </div>
+            </article>
+          </div>
+        </section>
+        <section class="col">
+          <header class="col__head">
+            <h3 class="col__title"><i class="dot dot--doing"></i>In progress</h3>
+            <span class="col__points">0 pts</span>
+          </header>
+          <div class="col__body">
+            <div class="empty">Nothing in progress</div>
+          </div>
+        </section>
+        <section class="col">
+          <header class="col__head">
+            <h3 class="col__title"><i class="dot dot--done"></i>Done</h3>
+            <span class="col__points">0 pts</span>
+          </header>
+          <div class="col__body">
+            <div class="empty">Completed tasks land here</div>
+          </div>
+        </section>
+      `;
+
+      const desc = document.getElementById('desc-template').innerHTML;
+      const summary = document.getElementById('desc-summary-template').innerHTML;
+      document.querySelectorAll('[data-desc]').forEach((el) => {
+        el.innerHTML = el.hasAttribute('data-desc-clamp') ? summary : desc;
+      });
+      document.querySelectorAll('[data-board]').forEach((el) => (el.innerHTML = BOARD));
+
+      const variant = new URLSearchParams(location.search).get('v') || 'a';
+      document.querySelectorAll('[data-variant]').forEach((el) => {
+        el.classList.toggle('variant--active', el.dataset.variant === variant);
+      });
+    </script>
+  </body>
+</html>
