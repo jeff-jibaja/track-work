@@ -119,10 +119,13 @@ import { SubtaskSuggestionsComponent } from '../subtask-suggestions/subtask-sugg
               {{ ai.loading() ? 'Thinking…' : 'Suggest with AI' }}
             </button>
             <button
+              appButton
+              variant="ghost"
+              size="sm"
               type="button"
-              class="detail__link"
               (click)="agentConfigOpen.set(true)"
             >
+              <app-icon name="settings" [size]="11" />
               Agent settings
             </button>
           </div>
