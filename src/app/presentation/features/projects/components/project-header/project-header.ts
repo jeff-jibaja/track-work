@@ -15,6 +15,7 @@ import { ImportRowError } from '../../../../../application/task-import.model';
 import { DateLabelPipe } from '../../../../shared/pipes/date-label.pipe';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
 import { IconComponent } from '../../../../shared/ui/icon/icon';
+import { PanelDirective } from '../../../../shared/ui/panel/panel.directive';
 import { renderMarkdown } from '../../../../shared/rich-text/markdown-renderer';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
@@ -24,16 +25,20 @@ interface ImportStatus {
   readonly text: string;
 }
 
-/** Title, description and dates of the project currently open. */
+/**
+ * Unified project overview: title/dates/description on the left, project
+ * actions and the progress panel (projected) on the right. Fixes the old
+ * stacked header + hero, which pushed the board out of view.
+ */
 @Component({
   selector: 'app-project-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, IconComponent, DateLabelPipe],
+  imports: [ButtonComponent, IconComponent, DateLabelPipe, PanelDirective],
   styleUrl: './project-header.css',
   template: `
     @if (project(); as current) {
-      <header class="project-header">
-        <div class="project-header__lead">
+      <header class="project-header" appPanel>
+        <div class="project-header__main">
           <p class="project-header__kicker">
             @if (parentTitle(); as title) {
               Part of {{ title }}
@@ -48,15 +53,55 @@ interface ImportStatus {
             <span class="project-header__dash" aria-hidden="true">–</span>
             <span>{{ current.endDate ? (current.endDate | dateLabel) : 'Open ended' }}</span>
           </p>
-          @if (current.description) {
-            <div
-              class="project-header__description markdown-body"
-              [innerHTML]="renderedDescription()"
-            ></div>
-          }
+
+          <section
+            class="project-header__description-block"
+            aria-labelledby="project-description-title"
+          >
+            <div class="project-header__description-head">
+              <h2 class="project-header__section-label" id="project-description-title">
+                Description
+              </h2>
+              <!-- Edit/Notes belong to this section: they act on what is read here. -->
+              <div class="project-header__description-actions">
+                <button
+                  appButton
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  (click)="hubRequested.emit()"
+                >
+                  <app-icon name="note" [size]="12" />
+                  Notes & history
+                </button>
+                <button
+                  appButton
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  (click)="editRequested.emit()"
+                >
+                  <app-icon name="edit" [size]="12" />
+                  Edit
+                </button>
+              </div>
+            </div>
+
+            @if (current.description) {
+              <div
+                class="project-header__description markdown-body"
+                [innerHTML]="renderedDescription()"
+              ></div>
+            } @else {
+              <p class="project-header__description-empty">
+                No description yet. Use <strong>Edit</strong> to add context for the team and the
+                AI.
+              </p>
+            }
+          </section>
         </div>
 
-        <div class="project-header__side">
+        <div class="project-header__aside">
           <div class="project-header__actions">
             @if (!isContainer()) {
               <button
@@ -102,14 +147,6 @@ interface ImportStatus {
               <app-icon name="upload" [size]="13" />
               Import tasks
             </button>
-            <button appButton variant="ghost" size="sm" type="button" (click)="hubRequested.emit()">
-              <app-icon name="note" [size]="13" />
-              Notes & history
-            </button>
-            <button appButton variant="ghost" size="sm" type="button" (click)="editRequested.emit()">
-              <app-icon name="edit" [size]="13" />
-              Edit
-            </button>
           </div>
 
           @if (status(); as currentStatus) {
@@ -120,6 +157,9 @@ interface ImportStatus {
               {{ currentStatus.text }}
             </p>
           }
+
+          <!-- The board page projects <app-board-hero> here (compact progress). -->
+          <ng-content select="[project-progress]" />
         </div>
       </header>
 

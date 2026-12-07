@@ -1,55 +1,66 @@
 :host {
-  display: block;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
+/*
+ * Compact progress block projected into the project header's right column.
+ * The surface, padding and divider belong to `app-project-header`.
+ */
 .hero {
-  display: grid;
-  grid-template-columns: minmax(260px, 0.85fr) minmax(320px, 1.15fr);
-  gap: 44px;
-  align-items: center;
-  padding: 34px 40px;
-  border-radius: var(--radius-xl);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
 }
 
-.eyebrow {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+.figure-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .figure {
   display: flex;
+  flex: none;
   align-items: flex-start;
-  gap: 4px;
-  margin: 8px 0 0;
-  line-height: 0.82;
-  font-weight: 200;
-  letter-spacing: -0.05em;
+  gap: 2px;
+  color: var(--ink);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 
 .figure__number {
-  font-size: clamp(78px, 10.5vw, 142px);
-  font-weight: 200;
-  line-height: 0.82;
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 300;
+  line-height: 0.9;
 }
 
 .figure__symbol {
-  margin-top: 0.4em;
+  margin-top: 0.1em;
   color: var(--muted);
-  font-size: clamp(26px, 3.2vw, 42px);
-  font-weight: 200;
+  font-size: 15px;
+  font-weight: 400;
   letter-spacing: 0;
 }
 
+.figure__text {
+  min-width: 0;
+}
+
 .figure__caption {
-  margin: 14px 0 0;
+  margin: 0;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 300;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .figure__caption b {
@@ -58,45 +69,26 @@
 }
 
 .figure__subcaption {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 300;
-  font-variant-numeric: tabular-nums;
-}
-
-.progress__header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 14px;
+  margin: 3px 0 0;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.progress__value {
-  color: var(--ink);
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
-  margin: 20px 0 0;
+  gap: 8px 16px;
+  margin: 0;
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .legend__item b {
-  margin-left: 6px;
+  margin-left: 5px;
   color: var(--ink);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -104,31 +96,24 @@
 
 .legend__dot {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 8px;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
   border-radius: 50%;
   vertical-align: middle;
 }
 
 .legend__points {
-  margin-left: 8px;
+  margin-left: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 400;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 880px) {
-  .hero {
-    grid-template-columns: 1fr;
-    gap: 28px;
-    padding: 26px 24px;
-    border-radius: 28px;
-  }
-
-  .legend {
-    gap: 14px;
+@media (max-width: 980px) {
+  .figure__number {
+    font-size: 34px;
   }
 }

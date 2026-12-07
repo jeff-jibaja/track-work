@@ -56,7 +56,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 22px;
-  margin-top: 22px;
+  margin-top: 18px;
 }
 
 .drag-ghost {
@@ -85,7 +85,8 @@
 
 @media (max-width: 1040px) {
   .workspace {
-    grid-template-columns: 1fr;
+    /* `minmax(0, 1fr)` keeps long titles/boards from forcing page overflow. */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .workspace__sidebar {

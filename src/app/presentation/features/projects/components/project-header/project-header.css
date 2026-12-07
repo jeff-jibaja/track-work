@@ -2,16 +2,27 @@
   display: block;
 }
 
+/*
+ * Unified project overview (Option B): description on the left, project
+ * actions + compact progress on the right. One glass surface instead of two
+ * stacked sections, so the board starts right below without scrolling.
+ */
 .project-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 2px 2px 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.85fr);
+  align-items: stretch;
+  padding: 0;
+  border-radius: var(--radius-xl);
+  color: var(--ink);
 }
 
-.project-header__lead {
+/* ------------------------------- left column ----------------------------- */
+
+.project-header__main {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  padding: 24px 28px 22px;
 }
 
 .project-header__kicker {
@@ -25,10 +36,10 @@
 
 .project-header__title {
   margin: 0;
-  font-size: clamp(24px, 3vw, 34px);
+  font-size: clamp(22px, 2.5vw, 30px);
   font-weight: 600;
   letter-spacing: -0.035em;
-  line-height: 1.1;
+  line-height: 1.12;
   overflow-wrap: anywhere;
 }
 
@@ -47,28 +58,103 @@
   opacity: 0.6;
 }
 
+/* Description section: label + Edit/Notes actions attached to the content. */
+.project-header__description-block {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+}
+
+.project-header__description-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+
+.project-header__section-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.project-header__description-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/*
+ * Long Markdown descriptions scroll inside their own box so the board stays
+ * close. No `white-space: pre-wrap`, so block whitespace between the
+ * renderer's <p>/<ul> does not turn into gaps.
+ */
 .project-header__description {
-  max-width: 62ch;
-  margin: 8px 0 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: clamp(96px, 18vh, 180px);
+  margin: 0;
+  padding-right: 8px;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 1.55;
-  white-space: pre-wrap;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Layout-only guard: wide blocks scroll horizontally instead of breaking out. */
+.project-header__description p,
+.project-header__description ul,
+.project-header__description ol,
+.project-header__description table,
+.project-header__description pre {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.project-header__description-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* ------------------------------ right column ----------------------------- */
+
+.project-header__aside {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 24px 24px 22px;
+  border-left: 1px solid var(--hair);
 }
 
 .project-header__actions {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   gap: 6px;
-  padding-top: 18px;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
-/* HU-020: import actions column (buttons + result line). */
-.project-header__side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+/* Buttons wrap as whole units; never squeeze their labels. */
+.project-header__actions > * {
+  flex: 0 0 auto;
 }
 
 .project-header__template {
@@ -83,29 +169,30 @@
   display: flex;
   flex-direction: column;
   min-width: 140px;
-  background: var(--surface, #fff);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  background: var(--surface-solid);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -12px color-mix(in srgb, var(--shadow) 60%, transparent);
   overflow: hidden;
 }
 
 .project-header__menu button {
+  padding: 8px 12px;
   border: 0;
   background: none;
-  padding: 8px 12px;
-  text-align: left;
+  color: var(--ink);
+  font: inherit;
   font-size: 12px;
-  color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
 .project-header__menu button:hover {
-  background: rgba(0, 0, 0, 0.05);
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
 }
 
 .project-header__status {
-  max-width: 380px;
+  max-width: 100%;
   margin: 0;
   text-align: right;
   font-size: 12px;
@@ -118,41 +205,38 @@
   color: #b42318;
 }
 
-@media (max-width: 720px) {
+/* ------------------------------- responsive ------------------------------ */
+
+@media (max-width: 980px) {
   .project-header {
-    flex-direction: column;
-    gap: 12px;
+    grid-template-columns: 1fr;
+  }
+
+  .project-header__aside {
+    border-left: 0;
+    border-top: 1px solid var(--hair);
   }
 
   .project-header__actions {
-    padding-top: 0;
+    justify-content: flex-start;
+  }
+
+  .project-header__status {
+    text-align: left;
+  }
+
+  .project-header__description {
+    max-height: clamp(96px, 28vh, 220px);
   }
 }
 
-/* Rendered Markdown description (HU-016) */
-.project-header__description p {
-  margin: 0 0 0.4em;
-}
+@media (max-width: 720px) {
+  .project-header__main,
+  .project-header__aside {
+    padding: 20px 18px;
+  }
 
-.project-header__description p:last-child,
-.project-header__description > :last-child {
-  margin-bottom: 0;
-}
-
-.project-header__description ul,
-.project-header__description ol {
-  margin: 0.3em 0;
-  padding-left: 1.3em;
-}
-
-.project-header__description code {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 0.9em;
-  background: rgba(20, 40, 30, 0.07);
-  border-radius: 4px;
-  padding: 1px 4px;
-}
-
-.project-header__description a {
-  color: inherit;
+  .project-header__description-head {
+    align-items: flex-start;
+  }
 }

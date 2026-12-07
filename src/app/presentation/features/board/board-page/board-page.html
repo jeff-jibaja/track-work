@@ -21,14 +21,15 @@
         (editRequested)="openEditProject()"
         (hubRequested)="openActiveHub()"
         (aiSuggestRequested)="openAiSuggestions()"
-      />
-
-      <app-board-hero
-        [date]="date"
-        [progress]="store.progress()"
-        [columns]="store.columns()"
-        [unit]="store.activeUnit()"
-      />
+      >
+        <!-- Compact progress lives inside the overview panel's right column. -->
+        <app-board-hero
+          project-progress
+          [progress]="store.progress()"
+          [columns]="store.columns()"
+          [unit]="store.activeUnit()"
+        />
+      </app-project-header>
 
       <main class="board" aria-label="Today's tasks">
         @for (column of store.columns(); track column.id) {

@@ -115,11 +115,6 @@ export class BoardPage {
   }
 
   protected readonly accentStatus = ACCENT_STATUS;
-  protected readonly date = new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date());
 
   protected readonly editingId = signal<string | null>(null);
   protected readonly draft = signal<Task | null>(null);
