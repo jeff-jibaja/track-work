@@ -52,6 +52,11 @@ export abstract class AgentRunnerPort {
    */
   abstract readFile(workingDir: string, relativePath: string): Promise<AgentFile | null>;
   /**
+   * Opens the OS folder chooser so the user can pick the working directory.
+   * Returns `null` when the user cancels or the desktop shell is unavailable.
+   */
+  abstract pickDirectory(): Promise<string | null>;
+  /**
    * Fase 3: live stdout lines of the given run (run id filtered). Returns an
    * unsubscribe; the default is a no-op so fakes only override what they use.
    */

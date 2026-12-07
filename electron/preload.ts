@@ -85,6 +85,7 @@ const bridge: TrackworkBridge = {
     },
     readFile: (workingDir, relativePath) =>
       ipcRenderer.invoke('agent:readFile', workingDir, relativePath),
+    pickDirectory: () => ipcRenderer.invoke('agent:pickDirectory'),
     getConfig: (projectId) => ipcRenderer.invoke('agent-config:get', projectId),
     saveConfig: (projectId, config) =>
       ipcRenderer.invoke('agent-config:save', projectId, config),

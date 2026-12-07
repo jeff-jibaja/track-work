@@ -296,6 +296,8 @@ export interface TrackworkBridge {
      */
     onOutput(runId: string, onLine: (line: string) => void): () => void;
     readFile(workingDir: string, relativePath: string): Promise<AgentFilePayload | null>;
+    /** Opens the native folder chooser; `null` when cancelled or unavailable. */
+    pickDirectory(): Promise<string | null>;
     getConfig(projectId: string): Promise<AgentConfigPayload | null>;
     saveConfig(projectId: string, config: AgentConfigPayload): Promise<void>;
   };

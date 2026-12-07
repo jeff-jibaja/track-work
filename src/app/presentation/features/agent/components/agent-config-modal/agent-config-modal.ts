@@ -3,6 +3,7 @@ import { AGENT_CLIS, AgentCli, AgentConfig } from '../../../../../domain/ports/a
 import { AgentRunStore } from '../../../../../application/agent-run.store';
 import { Project } from '../../../../../domain/entities/project.model';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
+import { IconComponent } from '../../../../shared/ui/icon/icon';
 import { ModalComponent } from '../../../../shared/ui/modal/modal';
 
 /**
@@ -13,58 +14,96 @@ import { ModalComponent } from '../../../../shared/ui/modal/modal';
 @Component({
   selector: 'app-agent-config-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModalComponent, ButtonComponent],
+  imports: [ModalComponent, ButtonComponent, IconComponent],
   styleUrl: './agent-config-modal.css',
   template: `
     <app-modal title="Agent settings" (closed)="closed.emit()">
-      <p class="hint">
-        Configure where the agent works for “{{ project().title }}”. The CLI runs headlessly in
-        that directory; only the desktop app can launch it.
-      </p>
+      <div class="agent-form">
+        <p class="hint">
+          Configure where the agent works for “{{ project().title }}”. The CLI runs headlessly in
+          that directory; only the desktop app can launch it.
+        </p>
 
-      <label class="field">
-        <span>Working directory</span>
-        <input
-          type="text"
-          [value]="workingDir()"
-          (input)="workingDir.set($any($event.target).value)"
-          placeholder="/path/to/repo"
-          spellcheck="false"
-        />
-      </label>
-
-      <label class="field">
-        <span>CLI agent</span>
-        <select [value]="cli()" (change)="cli.set($any($event.target).value)">
-          @for (name of clis; track name) {
-            <option [value]="name">{{ name }}</option>
+        <div class="field">
+          <label class="field__label" for="agent-working-dir">Working directory</label>
+          <div class="field__row">
+            <input
+              id="agent-working-dir"
+              class="field__input"
+              type="text"
+              [value]="workingDir()"
+              (input)="workingDir.set($any($event.target).value)"
+              placeholder="/path/to/repo"
+              spellcheck="false"
+            />
+            @if (desktopAvailable()) {
+              <button
+                appButton
+                variant="ghost"
+                size="sm"
+                type="button"
+                class="field__browse"
+                [disabled]="picking()"
+                (click)="browse()"
+              >
+                <app-icon name="file" [size]="13" />
+                {{ picking() ? 'Choosing…' : 'Browse…' }}
+              </button>
+            }
+          </div>
+          @if (!desktopAvailable()) {
+            <p class="field__hint">
+              Browsing for a folder needs the desktop app. You can still type the path.
+            </p>
           }
-        </select>
-      </label>
+        </div>
 
-      <label class="field field--check">
-        <input
-          type="checkbox"
-          [checked]="autoApprove()"
-          (change)="autoApprove.set($any($event.target).checked)"
-        />
-        <span>
-          Let the agent edit files and run commands in the working directory.
-          Headless runs cannot answer permission prompts; off means read-only.
-        </span>
-      </label>
+        <div class="field">
+          <label class="field__label" for="agent-cli">CLI agent</label>
+          <select
+            id="agent-cli"
+            class="field__input field__select"
+            [value]="cli()"
+            (change)="cli.set($any($event.target).value)"
+          >
+            @for (name of clis; track name) {
+              <option [value]="name">{{ name }}</option>
+            }
+          </select>
+        </div>
 
-      @if (error()) {
-        <p class="error" role="alert">{{ error() }}</p>
-      }
+        <label class="field field--check">
+          <input
+            class="field__check"
+            type="checkbox"
+            [checked]="autoApprove()"
+            (change)="autoApprove.set($any($event.target).checked)"
+          />
+          <span class="field__check-text">
+            Let the agent edit files and run commands in the working directory. Headless runs cannot
+            answer permission prompts; off means read-only.
+          </span>
+        </label>
 
-      <div class="actions">
-        <button appButton variant="ghost" size="sm" type="button" (click)="closed.emit()">
-          Cancel
-        </button>
-        <button appButton variant="dark" size="sm" type="button" (click)="save()">
-          Save
-        </button>
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+
+        <div class="actions">
+          <button appButton variant="ghost" size="sm" type="button" (click)="closed.emit()">
+            Cancel
+          </button>
+          <button
+            appButton
+            variant="dark"
+            size="sm"
+            type="button"
+            [disabled]="picking()"
+            (click)="save()"
+          >
+            Save
+          </button>
+        </div>
       </div>
     </app-modal>
   `,
@@ -86,6 +125,25 @@ export class AgentConfigModalComponent {
   /** On by default: a read-only executor cannot implement anything. */
   protected readonly autoApprove = signal(this.initial()?.autoApprove !== false);
   protected readonly error = signal<string | null>(null);
+  protected readonly desktopAvailable = this.agent.available;
+  protected readonly picking = signal(false);
+
+  /** Opens the native folder chooser (desktop only) and fills the input. */
+  protected async browse(): Promise<void> {
+    if (this.picking()) {
+      return;
+    }
+    this.picking.set(true);
+    try {
+      const path = await this.agent.pickDirectory();
+      if (path) {
+        this.workingDir.set(path);
+        this.error.set(null);
+      }
+    } finally {
+      this.picking.set(false);
+    }
+  }
 
   protected async save(): Promise<void> {
     const workingDir = this.workingDir().trim();

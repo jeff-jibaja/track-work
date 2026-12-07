@@ -42,6 +42,7 @@ class FakeRunner extends AgentRunnerPort {
   readonly runCalls: AgentRunRequest[] = [];
   readonly cancelled: string[] = [];
   readonly files = new Map<string, AgentFile>();
+  pickDirectoryResult: string | null = '/repo';
 
   async detect(): Promise<AgentDetectResult> {
     return this.detectResult;
@@ -89,6 +90,10 @@ class FakeRunner extends AgentRunnerPort {
 
   async readFile(_workingDir: string, relativePath: string): Promise<AgentFile | null> {
     return this.files.get(relativePath) ?? null;
+  }
+
+  async pickDirectory(): Promise<string | null> {
+    return this.pickDirectoryResult;
   }
 }
 

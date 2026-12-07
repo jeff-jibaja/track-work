@@ -47,4 +47,12 @@ export class IpcAgentRunner extends AgentRunnerPort {
     }
     return bridge.agent.readFile(workingDir, relativePath);
   }
+
+  async pickDirectory(): Promise<string | null> {
+    const bridge = desktopBridge();
+    if (!bridge) {
+      return null;
+    }
+    return bridge.agent.pickDirectory();
+  }
 }

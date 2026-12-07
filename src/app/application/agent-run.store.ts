@@ -206,6 +206,14 @@ export class AgentRunStore {
     await this.configs.save(projectId, config);
   }
 
+  /** Opens the native folder chooser; `null` on web, cancel or failure. */
+  async pickDirectory(): Promise<string | null> {
+    if (!this.runner) {
+      return null;
+    }
+    return this.runner.pickDirectory();
+  }
+
   /** Probes the configured CLI so the UI can show install instructions. */
   async detect(cli: AgentConfig['cli']): Promise<AgentDetectResult> {
     if (!this.runner) {

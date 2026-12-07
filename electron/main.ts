@@ -773,6 +773,20 @@ function registerIpcHandlers(): void {
       agentRunner.readFile(workingDir, relativePath),
   );
 
+  // Native folder chooser for the per-project working directory. Never throws
+  // across IPC: a cancelled or failed dialog resolves to `null`.
+  ipcMain.handle('agent:pickDirectory', async (): Promise<string | null> => {
+    try {
+      const result = await dialog.showOpenDialog({
+        title: 'Select the agent working directory',
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    } catch {
+      return null;
+    }
+  });
+
   ipcMain.handle(
     'agent-config:get',
     async (_event, projectId: string): Promise<AgentConfigPayload | null> => {
