@@ -47,7 +47,8 @@
 }
 
 .wrap {
-  max-width: 1240px;
+  /* Fill wide monitors (the previous 1240px cap left large empty gutters). */
+  max-width: 1800px;
   margin: 0 auto;
   padding: 28px 34px 72px 30px;
 }
