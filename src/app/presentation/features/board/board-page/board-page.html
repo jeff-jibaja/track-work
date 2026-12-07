@@ -88,6 +88,18 @@
 
 <app-theme-selector />
 
+<app-agent-activity-dock (openRun)="openAgentRunView($event)" />
+
+@if (agentRunView(); as view) {
+  <app-agent-run-modal
+    [runId]="view.runId"
+    [project]="view.project"
+    [task]="view.task"
+    [subtask]="view.subtask"
+    (closed)="agentRunView.set(null)"
+  />
+}
+
 @if (drag.ghost(); as ghost) {
   <div
     class="drag-ghost"

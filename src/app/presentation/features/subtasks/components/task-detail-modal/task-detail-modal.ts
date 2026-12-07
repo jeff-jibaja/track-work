@@ -201,6 +201,7 @@ import { SubtaskSuggestionsComponent } from '../subtask-suggestions/subtask-sugg
         [project]="project()"
         [task]="agentRunTarget()!.task"
         [subtask]="agentRunTarget()!.subtask"
+        (detached)="closed.emit()"
         (closed)="agentRunTarget.set(null)"
       />
     }

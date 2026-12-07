@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   OnInit,
   computed,
@@ -11,12 +12,17 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { MAX_RESUME_ROUNDS, AgentRunStore } from '../../../../../application/agent-run.store';
+import {
+  MAX_RESUME_ROUNDS,
+  AgentRunRecord,
+  AgentRunStore,
+} from '../../../../../application/agent-run.store';
 import {
   buildAgentPrompt,
   buildFollowUpPrompt,
 } from '../../../../../application/agent/prompt-builder';
 import { AgentWorkPhase } from '../../../../../application/agent/agent-phase';
+import { AgentActivityKind } from '../../../../../application/agent/agent-activity';
 import { taskStatusLabel } from '../../../../../application/describe-changes';
 import { NotesStore } from '../../../../../application/notes.store';
 import { ProjectsStore } from '../../../../../application/projects.store';
@@ -33,14 +39,39 @@ import { Subtask } from '../../../../../domain/entities/subtask.model';
 import { Task } from '../../../../../domain/entities/task.model';
 import { unitLabel } from '../../../../shared/unit';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
-import { IconComponent } from '../../../../shared/ui/icon/icon';
+import { IconComponent, IconName } from '../../../../shared/ui/icon/icon';
 import { ModalComponent } from '../../../../shared/ui/modal/modal';
 import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-modal';
 
+const PHASE_LABELS: Record<AgentWorkPhase, string> = {
+  analyzing: 'Analyzing the context…',
+  planning: 'Planning the steps…',
+  executing: 'Executing changes…',
+  summarizing: 'Generating deliverables…',
+};
+
+const ACTIVITY_ICONS: Record<AgentActivityKind, IconName> = {
+  think: 'sparkles',
+  read: 'eye',
+  edit: 'edit',
+  search: 'search',
+  command: 'terminal',
+  plan: 'list',
+  web: 'link',
+  status: 'check',
+  other: 'settings',
+};
+
 /**
- * HU-022 Fase 1 launch flow: shows the run state (preparing / running /
- * result), collects extra material and pre-answered clarifications, and on
- * success creates the summary note and offers "Mark as done".
+ * HU-022 Fases 1-3 launch flow, HU-023 background runs.
+ *
+ * Shows the launch form for a new run, or the live/result view of an existing
+ * run (input `runId`, e.g. reopened from the Agent activity dock). Runs keep
+ * going when the modal is closed: "Continue in background" only detaches.
+ *
+ * While running it renders a friendly timeline of what the agent is doing
+ * (reading/editing/running…) instead of raw JSONL; the technical log stays
+ * behind an opt-in toggle.
  */
 @Component({
   selector: 'app-agent-run-modal',
@@ -54,7 +85,7 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
           The agent runner is only available in the desktop app. In the browser the feature is
           disabled.
         </p>
-      } @else if (!config()) {
+      } @else if (!run() && !config()) {
         @if (configLoading()) {
           <p class="hint">Checking configuration…</p>
         } @else {
@@ -71,24 +102,54 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
           </div>
         }
       } @else {
-        @switch (agent.phase()) {
+        @switch (phase()) {
           @case ('running') {
-            <p class="hint">
-              Running <strong>{{ config()!.cli }}</strong> in {{ config()!.workingDir }}…
-              This can take up to 15 minutes.
-            </p>
-            @if (phaseLabel(); as label) {
-              <p class="phase"><app-icon name="sparkles" [size]="11" /> {{ label }}</p>
+            <div class="run-status">
+              <span class="run-status__pulse" aria-hidden="true"></span>
+              <div>
+                <strong>{{ phaseLabel() ?? 'Working…' }}</strong>
+                <p class="run-status__meta">
+                  {{ cliLabel() }} · {{ elapsedLabel() }} · {{ workingDirLabel() }}
+                </p>
+              </div>
+            </div>
+
+            @if (recentActivity().length) {
+              <ol #timelineEl class="timeline" aria-label="Agent activity" aria-live="polite">
+                @for (item of recentActivity(); track item.id) {
+                  <li class="timeline__item">
+                    <span class="timeline__icon">
+                      <app-icon [name]="iconFor(item.kind)" [size]="12" />
+                    </span>
+                    <span class="timeline__text">
+                      {{ item.label }}
+                      @if (item.count > 1) {
+                        <span class="timeline__count">×{{ item.count }}</span>
+                      }
+                      @if (item.detail && item.detail !== item.label) {
+                        <span class="timeline__detail">{{ item.detail }}</span>
+                      }
+                    </span>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="hint">Waiting for the first step…</p>
             }
+
             @if (showLog()) {
               <pre #logEl class="log">{{ logText() }}</pre>
             }
             <div class="actions">
               <button appButton variant="ghost" size="sm" type="button" (click)="toggleLog()">
-                {{ showLog() ? 'Hide log' : 'Show log' }}
+                {{ showLog() ? 'Hide technical log' : 'Technical log' }}
+              </button>
+              <button appButton variant="ghost" size="sm" type="button" (click)="close()">
+                Continue in background
               </button>
               <button appButton variant="ghost" size="sm" type="button" (click)="cancel()">
-                Cancel run
+                <app-icon name="stop" [size]="10" />
+                Stop run
               </button>
             </div>
           }
@@ -115,19 +176,27 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
                   <li>{{ step }}</li>
                 }
               </ul>
-              @if (planCreated()) {
-                <p class="hint">The plan steps were created as subtasks.</p>
-              } @else {
-                <div class="actions">
-                  <button appButton variant="ghost" size="sm" type="button" (click)="createPlan()">
-                    <app-icon name="check" [size]="11" />
-                    Create as subtasks
-                  </button>
-                </div>
+              @if (task()) {
+                @if (planCreated()) {
+                  <p class="hint">The plan steps were created as subtasks.</p>
+                } @else {
+                  <div class="actions">
+                    <button appButton variant="ghost" size="sm" type="button" (click)="createPlan()">
+                      <app-icon name="check" [size]="11" />
+                      Create as subtasks
+                    </button>
+                  </div>
+                }
               }
             }
             @if (importError()) {
               <p class="error" role="alert">{{ importError() }}</p>
+            }
+            @if (!imported()) {
+              <p class="hint">
+                The summary has not been saved yet. Closing keeps the run in Agent activity so you
+                can review it later.
+              </p>
             }
             <div class="actions">
               <button appButton variant="ghost" size="sm" type="button" (click)="close()">
@@ -138,11 +207,11 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
                 variant="dark"
                 size="sm"
                 type="button"
-                [disabled]="imported()"
+                [disabled]="closing()"
                 (click)="markDone()"
               >
                 <app-icon name="check" [size]="11" />
-                Mark as done
+                {{ imported() ? 'Mark as done' : 'Save summary & mark done' }}
               </button>
             </div>
           }
@@ -155,7 +224,7 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
               <h4 class="section-title">Summary so far</h4>
               <pre class="summary">{{ summary() }}</pre>
             }
-            @if (plan().length && !planCreated()) {
+            @if (plan().length && !planCreated() && task()) {
               <h4 class="section-title">Plan ({{ plan().length }})</h4>
               <ul class="files">
                 @for (step of plan(); track step) {
@@ -170,9 +239,9 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
             }
             <h4 class="section-title">Blockers</h4>
             <pre class="summary">{{ blockers() }}</pre>
-            @if (agent.canResume()) {
+            @if (canResume()) {
               <label class="field">
-                <span>Your answers (round {{ agent.round() + 1 }} of {{ maxRounds }})</span>
+                <span>Your answers (round {{ round() + 1 }} of {{ maxRounds }})</span>
                 <textarea
                   rows="4"
                   [value]="resumeAnswer()"
@@ -193,7 +262,7 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
               <button appButton variant="ghost" size="sm" type="button" (click)="close()">
                 Close
               </button>
-              @if (agent.canResume()) {
+              @if (canResume()) {
                 <button
                   appButton
                   variant="ghost"
@@ -211,7 +280,14 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
                   Import summary anyway
                 </button>
               } @else {
-                <button appButton variant="dark" size="sm" type="button" (click)="markDone()">
+                <button
+                  appButton
+                  variant="dark"
+                  size="sm"
+                  type="button"
+                  [disabled]="closing()"
+                  (click)="markDone()"
+                >
                   <app-icon name="check" [size]="11" />
                   Mark as done
                 </button>
@@ -227,7 +303,7 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
             </div>
           }
           @case ('error') {
-            <p class="error" role="alert">{{ agent.error() ?? 'The agent run failed.' }}</p>
+            <p class="error" role="alert">{{ error() ?? 'The agent run failed.' }}</p>
             @if (detectError()) {
               <p class="hint">{{ detectError() }}</p>
             }
@@ -235,16 +311,19 @@ import { AgentConfigModalComponent } from '../agent-config-modal/agent-config-mo
               <button appButton variant="ghost" size="sm" type="button" (click)="close()">
                 Close
               </button>
-              <button appButton variant="dark" size="sm" type="button" (click)="run()">
-                Retry
-              </button>
+              @if (canRelaunch()) {
+                <button appButton variant="dark" size="sm" type="button" (click)="run()">
+                  Try again
+                </button>
+              }
             </div>
           }
           @default {
             <p class="hint">
               The agent will analyze, implement and summarize inside
               <strong>{{ config()!.workingDir }}</strong>, using the project context and the
-              project's text notes (secrets are never sent).
+              project's text notes (secrets are never sent). You can close this window while it
+              runs: the run continues in the background.
             </p>
 
             <label class="field">
@@ -316,8 +395,16 @@ export class AgentRunModalComponent implements OnInit {
   readonly task = input<Task | null>(null);
   /** Set when the run targets a subtask instead of the whole task. */
   readonly subtask = input<Subtask | null>(null);
+  /** HU-023: existing run to show (opened from the Agent activity dock). */
+  readonly runId = input<string | null>(null);
 
   readonly closed = output<void>();
+  /**
+   * HU-023: emitted when the run is left in the background. The parent detail
+   * modal closes too, otherwise the dock (not in the dialog top layer) would
+   * stay hidden behind it.
+   */
+  readonly detached = output<void>();
 
   protected readonly agent = inject(AgentRunStore);
   private readonly projectsStore = inject(ProjectsStore);
@@ -327,6 +414,8 @@ export class AgentRunModalComponent implements OnInit {
   private readonly activity = inject(ActivityStore);
   private readonly createPlanSubtasks = inject(CreatePlanSubtasksUseCase);
 
+  /** Run this modal is showing; `null` while composing a brand-new run. */
+  protected readonly runKey = signal<string | null>(null);
   protected readonly config = signal<AgentConfig | null>(null);
   protected readonly configLoading = signal(true);
   protected readonly configOpen = signal(false);
@@ -335,7 +424,7 @@ export class AgentRunModalComponent implements OnInit {
   protected readonly extraMaterial = signal('');
   protected readonly question = signal('');
   protected readonly answer = signal('');
-  protected readonly imported = signal(false);
+  protected readonly closing = signal(false);
   protected readonly importError = signal<string | null>(null);
 
   /** Fase 2: answer textarea for the next blocker/resume round. */
@@ -345,54 +434,126 @@ export class AgentRunModalComponent implements OnInit {
   protected readonly showLog = signal(false);
   protected readonly planCreated = signal(false);
 
-  protected readonly subject = computed(() => this.subtask()?.title ?? this.task()?.title ?? '');
-  protected readonly summary = computed(() => this.agent.outcome()?.parsed.summary ?? null);
-  protected readonly blockers = computed(() => this.agent.outcome()?.parsed.blockers ?? null);
-  protected readonly files = computed(() => [...(this.agent.outcome()?.parsed.filesTouched ?? [])]);
-  /** Fase 3: plan checklist steps extracted from the output. */
-  protected readonly plan = computed(() => [...(this.agent.outcome()?.parsed.plan ?? [])]);
-  protected readonly logText = computed(() => this.agent.log().join('\n'));
+  /** Ticks the "elapsed" label while a run is open. */
+  private readonly now = signal(Date.now());
 
-  /** Fase 3: human label of the phase detected from the streamed log. */
-  protected readonly phaseLabel = computed(() => {
-    const labels: Record<AgentWorkPhase, string> = {
-      analyzing: 'Analyzing the context…',
-      planning: 'Planning the steps…',
-      executing: 'Executing changes…',
-      summarizing: 'Generating deliverables…',
-    };
-    const phase = this.agent.workPhase();
-    return phase ? labels[phase] : null;
+  protected readonly currentRun = computed<AgentRunRecord | null>(() => {
+    const id = this.runKey();
+    return id ? this.agent.run(id) : null;
   });
 
+  protected readonly phase = computed(() => this.currentRun()?.phase ?? 'idle');
+  protected readonly subject = computed(
+    () =>
+      this.currentRun()?.target.subject ||
+      this.subtask()?.title ||
+      this.task()?.title ||
+      '',
+  );
+  protected readonly summary = computed(() => this.currentRun()?.outcome?.parsed.summary ?? null);
+  protected readonly blockers = computed(() => this.currentRun()?.outcome?.parsed.blockers ?? null);
+  protected readonly files = computed(() => [
+    ...(this.currentRun()?.outcome?.parsed.filesTouched ?? []),
+  ]);
+  protected readonly plan = computed(() => [...(this.currentRun()?.outcome?.parsed.plan ?? [])]);
+  protected readonly logText = computed(() => (this.currentRun()?.log ?? []).join('\n'));
+  protected readonly imported = computed(() => this.currentRun()?.imported ?? false);
+  protected readonly error = computed(() => this.currentRun()?.error ?? null);
+  protected readonly round = computed(() => this.currentRun()?.round ?? 0);
+  protected readonly canResume = computed(() => this.round() < MAX_RESUME_ROUNDS);
+  protected readonly canImport = computed(() => this.phase() === 'done');
+  /** A failed run can only be relaunched when its launch context is present. */
+  protected readonly canRelaunch = computed(
+    () => this.config() !== null && this.project() !== null && this.task() !== null,
+  );
+
+  /** HU-023: newest activity rows, chronological, capped for the live view. */
+  protected readonly recentActivity = computed(() => (this.currentRun()?.activity ?? []).slice(-8));
+
+  protected readonly phaseLabel = computed(() => {
+    const run = this.currentRun();
+    const phase = run ? this.agent.workPhaseOf(run) : null;
+    return phase ? PHASE_LABELS[phase] : null;
+  });
+
+  protected readonly cliLabel = computed(
+    () => this.currentRun()?.target.cli ?? this.config()?.cli ?? 'agent',
+  );
+  protected readonly workingDirLabel = computed(
+    () => this.currentRun()?.target.workingDir ?? this.config()?.workingDir ?? '',
+  );
+
+  protected readonly elapsedLabel = computed(() => {
+    const run = this.currentRun();
+    if (!run) {
+      return '';
+    }
+    const end = run.finishedAt ?? this.now();
+    const total = Math.max(0, Math.floor((end - run.startedAt) / 1000));
+    if (total < 60) {
+      return `${total}s`;
+    }
+    return `${Math.floor(total / 60)}m ${String(total % 60).padStart(2, '0')}s`;
+  });
+
+  private readonly timelineEl = viewChild<ElementRef<HTMLElement>>('timelineEl');
   private readonly logEl = viewChild<ElementRef<HTMLPreElement>>('logEl');
 
   constructor() {
-    // Fase 3: keep the live log pinned to the bottom while lines arrive.
+    const timer = setInterval(() => this.now.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+
+    // Keep the newest activity/log line in view while the run streams.
     effect(() => {
+      this.currentRun()?.activity;
+      const element = this.timelineEl()?.nativeElement;
+      if (element) {
+        element.scrollTop = element.scrollHeight;
+      }
+    });
+    effect(() => {
+      this.currentRun()?.log;
       const element = this.logEl()?.nativeElement;
       if (element) {
-        this.agent.log();
         element.scrollTop = element.scrollHeight;
       }
     });
   }
 
   async ngOnInit(): Promise<void> {
-    const project = this.project();
-    if (!project) {
-      this.configLoading.set(false);
-      return;
+    const runId = this.runId();
+    if (runId) {
+      this.runKey.set(runId);
+      this.agent.focus(runId);
     }
-    this.config.set(await this.agent.configFor(project.id));
+
+    const project = this.project();
+    if (project) {
+      this.config.set(await this.agent.configFor(project.id));
+    }
     this.configLoading.set(false);
   }
 
   protected onConfigSaved(): void {
-    void this.ngOnInit();
+    const project = this.project();
+    if (!project) {
+      return;
+    }
+    void this.agent.configFor(project.id).then((config) => {
+      this.config.set(config);
+      this.configLoading.set(false);
+    });
   }
 
-  /** Detects the CLI, builds the full prompt from the app state and launches. */
+  protected iconFor(kind: AgentActivityKind): IconName {
+    return ACTIVITY_ICONS[kind] ?? 'sparkles';
+  }
+
+  /**
+   * Detects the CLI, builds the full prompt from the app state and launches.
+   * The run id is captured immediately so the live view renders while the
+   * agent works, and the run keeps going if the modal is closed.
+   */
   protected async run(): Promise<void> {
     const config = this.config();
     const project = this.project();
@@ -414,14 +575,31 @@ export class AgentRunModalComponent implements OnInit {
       return;
     }
 
-    await this.agent.launch({ config, prompt: this.buildPrompt(config.cli, project, task) });
-    if (this.agent.phase() === 'done') {
+    const subtask = this.subtask();
+    const started = this.agent.start({
+      config,
+      prompt: this.buildPrompt(config.cli, project, task),
+      target: {
+        projectId: project.id,
+        projectTitle: project.title,
+        subject: subtask?.title ?? task.title,
+        taskId: task.id,
+        subtaskId: subtask?.id ?? null,
+        subtask: subtask !== null,
+      },
+    });
+    this.runKey.set(started.id);
+    this.importError.set(null);
+
+    await started.done;
+    const finished = started.id ? this.agent.run(started.id) : null;
+    if (finished?.phase === 'done') {
       await this.importSummary();
     }
   }
 
   protected async cancel(): Promise<void> {
-    await this.agent.cancel();
+    await this.agent.cancel(this.currentRun()?.id);
   }
 
   /** Fase 3: show/hide the live CLI log. */
@@ -436,17 +614,17 @@ export class AgentRunModalComponent implements OnInit {
    */
   protected createPlan(): void {
     const project = this.project();
-    const task = this.task();
+    const taskId = this.currentRun()?.target.taskId ?? this.task()?.id ?? null;
     const steps = this.plan();
-    if (!project || !task || !steps.length || this.planCreated()) {
+    if (!project || !taskId || !steps.length || this.planCreated()) {
       return;
     }
 
     const result = this.createPlanSubtasks.execute({
       projectId: project.id,
-      taskId: task.id,
+      taskId,
       planSteps: steps,
-      existingSubtasks: this.subtasksStore.forTask(task.id),
+      existingSubtasks: this.subtasksStore.forTask(taskId),
       measurement: project.measurement,
     });
 
@@ -455,7 +633,7 @@ export class AgentRunModalComponent implements OnInit {
       this.activity.record({
         projectId: project.id,
         type: 'subtask.created',
-        subject: task.title,
+        subject: this.subject(),
         details: [{ label: 'Plan', from: '', to: `${result.subtasks.length} subtasks` }],
       });
     }
@@ -469,11 +647,12 @@ export class AgentRunModalComponent implements OnInit {
    * blocker report + answers are re-included.
    */
   protected async continueAgent(): Promise<void> {
+    const run = this.currentRun();
     const config = this.config();
     const project = this.project();
     const task = this.task();
     const answer = this.resumeAnswer().trim();
-    if (!config || !project || !task || !answer || this.agent.phase() !== 'blocked') {
+    if (!run || !config || !project || !task || !answer || run.phase !== 'blocked') {
       return;
     }
 
@@ -482,13 +661,13 @@ export class AgentRunModalComponent implements OnInit {
       answers: answer,
       originalSummaryContext: this.summary() ?? '',
     });
-    const prompt = this.agent.sessionId()
+    const prompt = run.sessionId
       ? followUp
       : `${this.buildPrompt(config.cli, project, task)}\n\n${followUp}`;
 
     this.resumeAnswer.set('');
-    await this.agent.resume({ config, prompt, answer });
-    if (this.agent.phase() === 'done') {
+    await this.agent.resume({ config, prompt, answer, runId: run.id });
+    if (this.agent.run(run.id)?.phase === 'done') {
       await this.importSummary();
     }
   }
@@ -500,47 +679,70 @@ export class AgentRunModalComponent implements OnInit {
 
   /** Creates the summary note + activity entry, then offers marking done. */
   protected async markDone(): Promise<void> {
-    const task = this.task();
-    const subtask = this.subtask();
-    if (!this.imported()) {
-      this.importError.set('Nothing to close yet.');
+    const run = this.currentRun();
+    if (!run || run.phase !== 'done' || this.closing()) {
       return;
     }
 
-    if (subtask) {
-      this.subtasksStore.setStatus(subtask.id, 'done');
-    } else if (task) {
-      this.boardStore.moveTask(task.id, 'done', 0);
+    if (!run.imported) {
+      await this.importSummary();
+      if (!this.agent.run(run.id)?.imported) {
+        return;
+      }
     }
-    this.close();
+
+    this.closing.set(true);
+    const target = run.target;
+    if (target.subtaskId) {
+      this.subtasksStore.setStatus(target.subtaskId, 'done');
+    } else if (target.taskId) {
+      this.boardStore.moveTask(target.taskId, 'done', 0);
+    }
+    this.agent.dismiss(run.id);
+    this.closed.emit();
   }
 
+  /**
+   * Closes the modal WITHOUT touching the run. A running agent keeps working
+   * in the background (HU-023) and a finished run stays in the dock for
+   * review until it is imported or dismissed.
+   */
   protected close(): void {
-    this.agent.reset();
+    if (this.phase() === 'running' || this.phase() === 'preparing') {
+      // The dock lives outside the dialog top layer: tell the parent to close
+      // so the user can actually see/use the run in the background.
+      this.detached.emit();
+    }
     this.closed.emit();
   }
 
   private async importSummary(): Promise<void> {
+    const run = this.currentRun();
     const project = this.project();
-    const workingDir = this.config()?.workingDir;
-    if (!project || !workingDir) {
+    const workingDir = run?.target.workingDir ?? this.config()?.workingDir;
+    const projectId = run?.target.projectId || project?.id;
+    const subject = run?.target.subject || this.subject();
+
+    if (!run || !workingDir || !projectId) {
+      this.importError.set('The agent finished, but the working directory is unknown.');
       return;
     }
 
     const parsed = await this.agent.importRun(
       {
-        projectId: project.id,
-        subject: this.subject(),
-        subtask: this.subtask() !== null,
+        projectId,
+        subject,
+        subtask: run.target.subtask,
       },
       { workingDir },
+      run.id,
     );
 
     if (!parsed) {
       this.importError.set('The agent finished, but the summary note could not be created.');
       return;
     }
-    this.imported.set(true);
+    this.importError.set(null);
   }
 
   /** Assembles the full context (never secrets) into the headless prompt. */

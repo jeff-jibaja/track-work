@@ -25,7 +25,10 @@ export type IconName =
   | 'paperclip'
   | 'link'
   | 'check'
-  | 'upload';
+  | 'upload'
+  | 'search'
+  | 'terminal'
+  | 'stop';
 
 /** Inline SVG icon set. Reusable anywhere an icon is needed. */
 @Component({
@@ -155,6 +158,18 @@ export type IconName =
           <path d="M12 15V4" />
           <path d="m7 9 5-5 5 5" />
           <path d="M5 20h14" />
+        }
+        @case ('search') {
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m15.5 15.5 5 5" />
+        }
+        @case ('terminal') {
+          <rect x="3" y="4.5" width="18" height="15" rx="2" />
+          <path d="m7 9 3 3-3 3" />
+          <path d="M13 15h4" />
+        }
+        @case ('stop') {
+          <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
         }
       }
     </svg>

@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { BoardStore } from '../../../../application/board.store';
+import { AgentRunStore } from '../../../../application/agent-run.store';
+import { SubtasksStore } from '../../../../application/subtasks.store';
 import { ProjectsStore } from '../../../../application/projects.store';
 import { ACCENT_STATUS } from '../../../../domain/entities/board-column.model';
 import { Project, ProjectDraft } from '../../../../domain/entities/project.model';
@@ -26,6 +28,9 @@ import {
   ProjectSidebarComponent,
 } from '../../projects/components/project-sidebar/project-sidebar';
 import { TaskDetailModalComponent } from '../../subtasks/components/task-detail-modal/task-detail-modal';
+import { AgentActivityDockComponent } from '../../agent/components/agent-activity-dock/agent-activity-dock';
+import { AgentRunModalComponent } from '../../agent/components/agent-run-modal/agent-run-modal';
+import { Subtask } from '../../../../domain/entities/subtask.model';
 import { ThemeSelectorComponent } from '../../../shared/ui/theme-selector/theme-selector';
 import { BoardColumnComponent } from '../components/board-column/board-column';
 import { BoardHeroComponent } from '../components/board-hero/board-hero';
@@ -45,6 +50,14 @@ interface ProjectFormState {
 interface PendingMove {
   readonly source: Project;
   readonly created: Project;
+}
+
+/** HU-023: an existing agent run reopened from the activity dock. */
+interface AgentRunView {
+  readonly runId: string;
+  readonly project: Project | null;
+  readonly task: Task | null;
+  readonly subtask: Subtask | null;
 }
 
 /**
@@ -69,6 +82,8 @@ interface PendingMove {
     AiSettingsModalComponent,
     ProjectAiSuggestionsModalComponent,
     ThemeSelectorComponent,
+    AgentActivityDockComponent,
+    AgentRunModalComponent,
   ],
   providers: [BoardDragService, BoardKeyboardMoveService],
   templateUrl: './board-page.html',
@@ -81,6 +96,10 @@ export class BoardPage {
   protected readonly drag = inject(BoardDragService);
   protected readonly keyboardMove = inject(BoardKeyboardMoveService);
   private readonly aiSuggestions = inject(ProjectAiSuggestionsStore);
+  /** HU-023: background agent runs. */
+  private readonly agentRuns = inject(AgentRunStore);
+  private readonly subtasks = inject(SubtasksStore);
+  protected readonly agentRunView = signal<AgentRunView | null>(null);
 
   /** HU-018: opens the suggestions panel and starts gathering context. */
   protected openAiSuggestions(): void {
@@ -295,6 +314,28 @@ export class BoardPage {
     this.editingId.set(null);
     this.draft.set(null);
     this.detailTaskId.set(taskId);
+  }
+
+  /**
+   * HU-023: opens an existing (possibly background) run. Entities are resolved
+   * best-effort: a deleted task still lets the run be reviewed and closed out
+   * because the run carries its own target snapshot.
+   */
+  protected openAgentRunView(runId: string): void {
+    const run = this.agentRuns.run(runId);
+    if (!run) {
+      return;
+    }
+    const project =
+      this.projects.projects().find((candidate) => candidate.id === run.target.projectId) ??
+      null;
+    const task = run.target.taskId
+      ? (this.store.tasks().find((candidate) => candidate.id === run.target.taskId) ?? null)
+      : null;
+    const subtask = run.target.subtaskId
+      ? (this.subtasks.subtasks().find((candidate) => candidate.id === run.target.subtaskId) ?? null)
+      : null;
+    this.agentRunView.set({ runId, project, task, subtask });
   }
 
   protected startDraft(status: TaskStatus): void {

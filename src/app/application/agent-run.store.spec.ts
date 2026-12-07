@@ -35,9 +35,10 @@ class FakeRunner extends AgentRunnerPort {
     durationMs: 65_000,
     output: OK_OUTPUT,
   };
-  /** When true, `run` only resolves once `cancel()` releases it. */
+  /** When true, `run` only resolves once `finish()`/`cancel()` releases it. */
   deferred = false;
-  private resolvePending: ((result: AgentRunResult) => void) | null = null;
+  private readonly pending = new Map<string, (result: AgentRunResult) => void>();
+  private readonly listeners = new Map<string, (line: string) => void>();
   readonly runCalls: AgentRunRequest[] = [];
   readonly cancelled: string[] = [];
   readonly files = new Map<string, AgentFile>();
@@ -52,13 +53,32 @@ class FakeRunner extends AgentRunnerPort {
       return this.result;
     }
     return new Promise((resolve) => {
-      this.resolvePending = resolve;
+      this.pending.set(request.runId, resolve);
     });
+  }
+
+  /** HU-023: resolves one specific in-flight run. */
+  finish(runId: string, result: AgentRunResult = this.result): void {
+    const resolve = this.pending.get(runId);
+    this.pending.delete(runId);
+    resolve?.(result);
+  }
+
+  /** HU-023: simulates one streamed stdout line for a run. */
+  emit(runId: string, line: string): void {
+    this.listeners.get(runId)?.(line);
+  }
+
+  override onOutput(runId: string, onLine: (line: string) => void): () => void {
+    this.listeners.set(runId, onLine);
+    return () => this.listeners.delete(runId);
   }
 
   async cancel(runId: string): Promise<void> {
     this.cancelled.push(runId);
-    this.resolvePending?.({
+    const resolve = this.pending.get(runId);
+    this.pending.delete(runId);
+    resolve?.({
       ok: false,
       durationMs: 10,
       output: '',
@@ -240,6 +260,98 @@ describe('AgentRunStore', () => {
       installed: false,
       version: null,
       error: 'Desktop-only feature.',
+    });
+  });
+
+  describe('HU-023 background runs (registry)', () => {
+    const toolLine = (name: string, input: Record<string, unknown>): string =>
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name, input }] },
+      });
+
+    it('exposes a run as soon as it starts, before it finishes', async () => {
+      runner.deferred = true;
+
+      const started = store.start({
+        config: CONFIG,
+        prompt: 'p',
+        target: { projectId: 'p1', projectTitle: 'Proj', subject: 'Task A' },
+      });
+
+      expect(started.id).not.toBeNull();
+      expect(store.run(started.id!)?.phase).toBe('running');
+      expect(store.run(started.id!)?.target.subject).toBe('Task A');
+      expect(store.activeRunCount()).toBe(1);
+      runner.finish(runner.runCalls[0].runId);
+      await started.done;
+    });
+
+    it('runs two agents at the same time and stops only the targeted one', async () => {
+      runner.deferred = true;
+      const first = store.start({ config: CONFIG, prompt: 'a' });
+      const second = store.start({ config: CONFIG, prompt: 'b' });
+
+      expect(store.activeRunCount()).toBe(2);
+      const [firstCall, secondCall] = runner.runCalls;
+      runner.emit(firstCall.runId, toolLine('Edit', { file_path: '/repo/src/a.ts' }));
+      runner.emit(secondCall.runId, toolLine('Bash', { command: 'npm test' }));
+
+      expect(store.run(first.id!)?.activity.at(-1)?.label).toBe('Editing src/a.ts');
+      expect(store.run(second.id!)?.activity.at(-1)?.label).toBe('Running npm test');
+
+      await store.cancel(second.id!);
+      await second.done;
+
+      expect(store.run(second.id!)?.phase).toBe('cancelled');
+      expect(store.run(first.id!)?.phase).toBe('running');
+      expect(runner.cancelled).toHaveLength(1);
+
+      runner.finish(firstCall.runId);
+      await first.done;
+      expect(store.run(first.id!)?.phase).toBe('done');
+      expect(store.activeRunCount()).toBe(0);
+      expect(store.reviewRunCount()).toBe(1);
+    });
+
+    it('keeps each run outcome separate (focused run drives the legacy API)', async () => {
+      runner.deferred = true;
+      const first = store.start({ config: CONFIG, prompt: 'a' });
+      const second = store.start({ config: CONFIG, prompt: 'b' });
+
+      const [firstCall, secondCall] = runner.runCalls;
+      runner.finish(firstCall.runId, {
+        ok: true,
+        durationMs: 5,
+        output: '## Summary\nFirst',
+      });
+      runner.finish(secondCall.runId, {
+        ok: true,
+        durationMs: 5,
+        output: '## Summary\nSecond',
+      });
+      await first.done;
+      await second.done;
+
+      expect(store.focusedId()).toBe(second.id);
+      expect(store.outcome()?.parsed.summary).toBe('Second');
+      expect(store.run(first.id!)?.outcome?.parsed.summary).toBe('First');
+
+      store.focus(first.id!);
+      expect(store.outcome()?.parsed.summary).toBe('First');
+    });
+
+    it('dismisses a finished run but refuses to drop an active one', async () => {
+      runner.deferred = true;
+      const active = store.start({ config: CONFIG, prompt: 'a' });
+      store.dismiss(active.id!);
+      expect(store.run(active.id!)).not.toBeNull();
+
+      runner.finish(runner.runCalls[0].runId);
+      await active.done;
+      store.dismiss(active.id!);
+      expect(store.run(active.id!)).toBeNull();
+      expect(store.phase()).toBe('idle');
     });
   });
 

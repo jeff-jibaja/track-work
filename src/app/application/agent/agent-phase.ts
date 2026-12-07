@@ -52,3 +52,31 @@ export function detectPhaseFromLog(log: readonly string[]): AgentWorkPhase | nul
   }
   return null;
 }
+
+/**
+ * HU-023: phase derived from the friendly activity timeline. Tool steps are
+ * more reliable than prose (an assistant sentence after an edit should not
+ * flip the UI back to "analyzing"), so `think` rows are skipped and only the
+ * latest TOOL step decides.
+ */
+export function detectPhaseFromActivity(
+  activity: readonly { readonly kind: string }[],
+): AgentWorkPhase | null {
+  for (let index = activity.length - 1; index >= 0; index--) {
+    switch (activity[index].kind) {
+      case 'command':
+      case 'edit':
+        return 'executing';
+      case 'read':
+      case 'search':
+      case 'web':
+        return 'analyzing';
+      case 'plan':
+        return 'planning';
+      default:
+        // `think`, `status` and `other` do not pin a phase.
+        continue;
+    }
+  }
+  return null;
+}
