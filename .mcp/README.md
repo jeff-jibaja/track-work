@@ -65,8 +65,19 @@ The server lives inside the desktop app, so **the app must be running** for
 `/mcp` to connect. Register it once per client/scope:
 
 ```bash
+# Claude Code (any project)
 claude mcp add --transport http --scope user trackwork http://127.0.0.1:5177/mcp
+
+# OpenCode (global config)
+opencode mcp add trackwork --url http://127.0.0.1:5177/mcp --global
+
+# Codex (global config.toml)
+codex mcp add trackwork --url http://127.0.0.1:5177/mcp
 ```
+
+All three were verified connected against a running app (`claude mcp list`,
+`opencode mcp list`, `codex mcp get trackwork`), including a real
+`get-status` call from OpenCode.
 
 Agents load `tools/list` **when the session starts**. After updating the app
 (or this server), start a new agent session or reconnect the server in the
