@@ -1,21 +1,27 @@
 import { Injectable } from '@angular/core';
 import { desktopBridge } from '../desktop/desktop-bridge';
+import { OpenCodeModelPayload } from '../../../../electron/bridge-model';
 
-/** Lists the models available to the configured OpenCode Zen API key. */
+/** One chat-capable OpenCode Zen model, with whether it is free to use. */
+export type OpenCodeModel = OpenCodeModelPayload;
+
+/**
+ * Lists OpenCode Zen's chat model catalog, including the free (`-free` /
+ * zero-cost) tier. The `/models` endpoint is public pricing metadata, not
+ * account usage, so the API key is optional — matching the no-credentials
+ * browsing Ollama already offers.
+ */
 @Injectable({ providedIn: 'root' })
 export class OpenCodeModelsService {
   async list(
     baseUrl: string,
     apiKey: string,
     requestSignal: AbortSignal,
-  ): Promise<readonly string[]> {
+  ): Promise<readonly OpenCodeModel[]> {
     const base = baseUrl.trim().replace(/\/+$/, '');
     const key = apiKey.trim();
     if (!base) {
       throw new Error('Enter the OpenCode base URL, then refresh the model list.');
-    }
-    if (!key) {
-      throw new Error('Enter your OpenCode API key, then refresh the model list.');
     }
 
     const bridge = desktopBridge();
@@ -28,7 +34,7 @@ export class OpenCodeModelsService {
       response = await fetch(`${base}/models`, {
         headers: {
           Accept: 'application/json',
-          Authorization: `Bearer ${key}`,
+          ...(key ? { Authorization: `Bearer ${key}` } : {}),
         },
         signal: AbortSignal.any([requestSignal, AbortSignal.timeout(8_000)]),
       });
@@ -73,19 +79,37 @@ export class OpenCodeModelsService {
       throw new Error('OpenCode returned an unexpected model list.');
     }
 
-    const names = entries
-      .map((entry) => {
-        if (!isRecord(entry)) {
-          return '';
-        }
-        const id = entry['id'];
-        const model = entry['model'];
-        return typeof id === 'string' ? id : typeof model === 'string' ? model : '';
-      })
-      .filter((name): name is string => name.length > 0);
+    const models = new Map<string, boolean>();
+    for (const entry of entries) {
+      if (!isRecord(entry) || entry['type'] !== 'chat') {
+        continue;
+      }
+      const id = entry['id'];
+      const model = entry['model'];
+      const name = typeof id === 'string' ? id : typeof model === 'string' ? model : '';
+      if (!name) {
+        continue;
+      }
+      models.set(name, isFreeModel(entry));
+    }
 
-    return [...new Set(names)].sort((left, right) => left.localeCompare(right));
+    return [...models.entries()]
+      .map(([id, free]) => ({ id, free }))
+      .sort((left, right) =>
+        left.free === right.free ? left.id.localeCompare(right.id) : left.free ? -1 : 1,
+      );
   }
+}
+
+/** Free when the chat entry's text input and output both cost 0. */
+function isFreeModel(entry: Record<string, unknown>): boolean {
+  const cost = entry['cost'];
+  const text = isRecord(cost) ? cost['text'] : null;
+  const input = isRecord(text) ? text['input'] : null;
+  const output = isRecord(text) ? text['output'] : null;
+  const inputPrice = isRecord(input) ? input['price'] : null;
+  const outputPrice = isRecord(output) ? output['price'] : null;
+  return inputPrice === 0 && outputPrice === 0;
 }
 
 function isOpenCodeHost(baseUrl: string): boolean {

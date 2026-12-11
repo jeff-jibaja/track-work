@@ -10,6 +10,7 @@ import type {
   AttachmentBinaryPayload,
   BackupImportResult,
   NotePayload,
+  OpenCodeModelPayload,
   ProjectPayload,
   SubtaskPayload,
   SyncConflictChoice,
@@ -64,10 +65,17 @@ function requireDb(): DesktopDatabase {
   return db;
 }
 
-/** Fetches OpenCode Zen's model catalog in the main process to avoid renderer CORS. */
-async function fetchOpenCodeModels(baseUrl: string, apiKey: string): Promise<readonly string[]> {
-  if (typeof baseUrl !== 'string' || typeof apiKey !== 'string' || !apiKey.trim()) {
-    throw new Error('Enter a valid OpenCode URL and API key.');
+/**
+ * Fetches OpenCode Zen's model catalog in the main process to avoid renderer
+ * CORS. The catalog endpoint is public (pricing metadata, not account usage),
+ * so the API key is optional here and only added when present.
+ */
+async function fetchOpenCodeModels(
+  baseUrl: string,
+  apiKey: string,
+): Promise<readonly OpenCodeModelPayload[]> {
+  if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
+    throw new Error('Enter a valid OpenCode URL.');
   }
 
   let base: URL;
@@ -85,13 +93,14 @@ async function fetchOpenCodeModels(baseUrl: string, apiKey: string): Promise<rea
     throw new Error('The desktop catalog bridge only accepts HTTPS OpenCode Zen URLs.');
   }
 
+  const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   const path = base.pathname.replace(/\/+$/, '');
   let response: Response;
   try {
     response = await fetch(`${base.origin}${path}/models`, {
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${apiKey.trim()}`,
+        ...(key ? { Authorization: `Bearer ${key}` } : {}),
       },
       redirect: 'error',
       signal: AbortSignal.timeout(8_000),
@@ -131,18 +140,36 @@ async function fetchOpenCodeModels(baseUrl: string, apiKey: string): Promise<rea
     throw new Error('OpenCode returned an unexpected model list.');
   }
 
-  const models = entries
-    .map((entry) => {
-      if (!isRecord(entry)) {
-        return '';
-      }
-      const id = entry['id'];
-      const model = entry['model'];
-      return typeof id === 'string' ? id : typeof model === 'string' ? model : '';
-    })
-    .filter((model): model is string => model.length > 0);
+  const models = new Map<string, boolean>();
+  for (const entry of entries) {
+    if (!isRecord(entry) || entry['type'] !== 'chat') {
+      continue;
+    }
+    const id = entry['id'];
+    const model = entry['model'];
+    const name = typeof id === 'string' ? id : typeof model === 'string' ? model : '';
+    if (!name) {
+      continue;
+    }
+    models.set(name, isFreeOpenCodeModel(entry));
+  }
 
-  return [...new Set(models)].sort((left, right) => left.localeCompare(right));
+  return [...models.entries()]
+    .map(([id, free]) => ({ id, free }))
+    .sort((left, right) =>
+      left.free === right.free ? left.id.localeCompare(right.id) : left.free ? -1 : 1,
+    );
+}
+
+/** Free when the chat entry's text input and output both cost 0. */
+function isFreeOpenCodeModel(entry: Record<string, unknown>): boolean {
+  const cost = entry['cost'];
+  const text = isRecord(cost) ? cost['text'] : null;
+  const input = isRecord(text) ? text['input'] : null;
+  const output = isRecord(text) ? text['output'] : null;
+  const inputPrice = isRecord(input) ? input['price'] : null;
+  const outputPrice = isRecord(output) ? output['price'] : null;
+  return inputPrice === 0 && outputPrice === 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -511,7 +538,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(
     'ai-settings:list-opencode-models',
-    async (_event, baseUrl: string, apiKey: string): Promise<readonly string[]> =>
+    async (_event, baseUrl: string, apiKey: string): Promise<readonly OpenCodeModelPayload[]> =>
       fetchOpenCodeModels(baseUrl, apiKey),
   );
 

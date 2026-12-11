@@ -19,7 +19,16 @@ import {
 import { ButtonComponent } from '../../../../shared/ui/button/button';
 import { ModalComponent } from '../../../../shared/ui/modal/modal';
 import { OllamaModelsService } from '../../../../../infrastructure/ai/ollama-models.service';
-import { OpenCodeModelsService } from '../../../../../infrastructure/ai/opencode-models.service';
+import {
+  OpenCodeModel,
+  OpenCodeModelsService,
+} from '../../../../../infrastructure/ai/opencode-models.service';
+
+/** One entry of the model picker: the raw id (saved) and its display label. */
+interface CatalogEntry {
+  readonly id: string;
+  readonly label: string;
+}
 
 /** Configuration of the model used to suggest subtasks. */
 @Component({
@@ -73,8 +82,8 @@ import { OpenCodeModelsService } from '../../../../../infrastructure/ai/opencode
                   {{ form.controls.model.value }} (not listed)
                 </option>
               }
-              @for (model of catalogModels(); track model) {
-                <option [value]="model">{{ model }}</option>
+              @for (entry of catalogModels(); track entry.id) {
+                <option [value]="entry.id">{{ entry.label }}</option>
               }
             </select>
           } @else {
@@ -95,8 +104,8 @@ import { OpenCodeModelsService } from '../../../../../infrastructure/ai/opencode
           @if (supportsModelCatalog()) {
             @if (catalogModels().length > 0) {
               <datalist id="ai-model-list">
-                @for (model of catalogModels(); track model) {
-                  <option [value]="model"></option>
+                @for (entry of catalogModels(); track entry.id) {
+                  <option [value]="entry.id">{{ entry.label }}</option>
                 }
               </datalist>
               <button type="button" class="ai-form__model-mode" (click)="toggleManualModelEntry()">
@@ -114,8 +123,6 @@ import { OpenCodeModelsService } from '../../../../../infrastructure/ai/opencode
               } @else if (!form.controls.baseUrl.value.trim()) {
                 Enter the {{ active() === 'ollama' ? 'Ollama' : 'OpenCode' }} base URL and refresh
                 the list.
-              } @else if (active() === 'opencode' && !form.controls.apiKey.value.trim()) {
-                Enter your OpenCode API key and refresh the list.
               } @else if (modelNotListed()) {
                 <span class="ai-form__model-status--warning">
                   This model is not in the {{ catalogDescription() }} list. Choose one above or
@@ -210,12 +217,11 @@ export class AiSettingsModalComponent implements OnInit {
   protected readonly openCodeModels = resource({
     params: () => {
       const baseUrl = this.openCodeBaseUrl();
-      const apiKey = this.openCodeApiKey();
-      return baseUrl && apiKey
-        ? { baseUrl, apiKey, revision: this.openCodeRefreshRevision() }
+      return baseUrl
+        ? { baseUrl, apiKey: this.openCodeApiKey() ?? '', revision: this.openCodeRefreshRevision() }
         : undefined;
     },
-    defaultValue: [] as readonly string[],
+    defaultValue: [] as readonly OpenCodeModel[],
     loader: ({ params, abortSignal }) =>
       this.openCodeCatalog.list(params.baseUrl, params.apiKey, abortSignal),
   });
@@ -249,10 +255,8 @@ export class AiSettingsModalComponent implements OnInit {
       this.ollamaBaseUrl.set(this.form.controls.baseUrl.value.trim() || null);
       this.ollamaRefreshRevision.update((revision) => revision + 1);
     } else if (this.active() === 'opencode') {
-      const baseUrl = this.form.controls.baseUrl.value.trim() || null;
-      const apiKey = this.form.controls.apiKey.value.trim() || null;
-      this.openCodeBaseUrl.set(baseUrl && apiKey ? baseUrl : null);
-      this.openCodeApiKey.set(baseUrl && apiKey ? apiKey : null);
+      this.openCodeBaseUrl.set(this.form.controls.baseUrl.value.trim() || null);
+      this.openCodeApiKey.set(this.form.controls.apiKey.value.trim() || null);
       this.openCodeRefreshRevision.update((revision) => revision + 1);
     }
   }
@@ -265,12 +269,16 @@ export class AiSettingsModalComponent implements OnInit {
     this.manualModelEntry.update((manual) => !manual);
   }
 
-  protected catalogModels(): readonly string[] {
-    return this.active() === 'ollama'
-      ? this.ollamaModels.value()
-      : this.active() === 'opencode'
-        ? this.openCodeModels.value()
-        : [];
+  protected catalogModels(): readonly CatalogEntry[] {
+    if (this.active() === 'ollama') {
+      return this.ollamaModels.value().map((id) => ({ id, label: id }));
+    }
+    if (this.active() === 'opencode') {
+      return this.openCodeModels
+        .value()
+        .map((model) => ({ id: model.id, label: model.free ? `${model.id} (Free)` : model.id }));
+    }
+    return [];
   }
 
   protected modelCatalogLoading(): boolean {
@@ -297,7 +305,7 @@ export class AiSettingsModalComponent implements OnInit {
     }
     return this.active() === 'ollama'
       ? 'Could not load installed models. Check that Ollama is running and the URL/CORS settings are correct.'
-      : 'Could not load available models. Check the OpenCode URL, API key and CORS settings.';
+      : 'Could not load available models. Check the OpenCode base URL and your connection.';
   }
 
   protected modelNotListed(): boolean {
@@ -310,7 +318,7 @@ export class AiSettingsModalComponent implements OnInit {
         : this.openCodeModels.status() === 'resolved') &&
       models.length > 0 &&
       !!model &&
-      !models.includes(model)
+      !models.some((entry) => entry.id === model)
     );
   }
 
@@ -338,7 +346,7 @@ export class AiSettingsModalComponent implements OnInit {
       case 'ollama':
         return 'Run `ollama serve`, then choose an installed model or enter its tag. If needed, allow this origin with OLLAMA_ORIGINS.';
       case 'opencode':
-        return 'OpenCode Zen exposes an OpenAI-compatible API. Add your Zen key and a model id.';
+        return 'OpenCode Zen exposes an OpenAI-compatible API. Models marked "(Free)" work without a key, but a Zen key is still required to save this provider.';
       case 'openai':
         return 'Uses the Chat Completions API. Example model: gpt-4.1-mini.';
       case 'anthropic':

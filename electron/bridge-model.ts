@@ -95,6 +95,13 @@ export interface AiSettingsPayload {
   readonly providers: Readonly<Record<string, AiProviderConfigPayload>>;
 }
 
+/** One chat-capable model from OpenCode Zen's public catalog. */
+export interface OpenCodeModelPayload {
+  readonly id: string;
+  /** True when both input and output cost 0 (e.g. the `-free` tier models). */
+  readonly free: boolean;
+}
+
 // ---- Cloud sync (HU-013) -------------------------------------------------
 
 /** How the user wants to settle a detected conflict (never auto-merged). */
@@ -247,7 +254,7 @@ export interface TrackworkBridge {
   readonly aiSettings: {
     load(): Promise<AiSettingsPayload | null>;
     save(settings: AiSettingsPayload): Promise<void>;
-    listOpenCodeModels(baseUrl: string, apiKey: string): Promise<readonly string[]>;
+    listOpenCodeModels(baseUrl: string, apiKey: string): Promise<readonly OpenCodeModelPayload[]>;
   };
   readonly preferences: {
     getActiveProjectId(): Promise<string | null>;
