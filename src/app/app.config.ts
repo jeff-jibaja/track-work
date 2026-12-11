@@ -13,6 +13,7 @@ import { BoardStore } from './application/board.store';
 import { NotesStore } from './application/notes.store';
 import { ProjectsStore } from './application/projects.store';
 import { SubtasksStore } from './application/subtasks.store';
+import { TaskResultsStore } from './application/task-results.store';
 import { WorkspaceSyncService } from './application/workspace-sync.service';
 import { ActivityRepository } from './domain/ports/activity.repository';
 import { AiSettingsRepository } from './domain/ports/ai-settings.repository';
@@ -26,6 +27,7 @@ import { IdGenerator } from './domain/ports/id-generator.port';
 import { NoteRepository } from './domain/ports/note.repository';
 import { ProjectRepository } from './domain/ports/project.repository';
 import { SubtaskRepository } from './domain/ports/subtask.repository';
+import { TaskResultRepository } from './domain/ports/task-result.repository';
 import { TaskRepository } from './domain/ports/task-repository.port';
 import { WorkspacePreferences } from './domain/ports/workspace-preferences.port';
 import { HttpAiSuggestionAdapter } from './infrastructure/ai/http-ai-suggestion.adapter';
@@ -38,6 +40,7 @@ import { IpcAttachmentRepository } from './infrastructure/desktop/ipc-attachment
 import { IpcNoteRepository } from './infrastructure/desktop/ipc-note.repository';
 import { IpcProjectRepository } from './infrastructure/desktop/ipc-project.repository';
 import { IpcSubtaskRepository } from './infrastructure/desktop/ipc-subtask.repository';
+import { IpcTaskResultRepository } from './infrastructure/desktop/ipc-task-result.repository';
 import { IpcTaskRepository } from './infrastructure/desktop/ipc-task.repository';
 import { IpcWorkspacePreferences } from './infrastructure/desktop/ipc-workspace-preferences';
 import { CryptoIdGenerator } from './infrastructure/id/crypto-id.generator';
@@ -48,6 +51,7 @@ import { LocalStorageAgentConfigRepository } from './infrastructure/persistence/
 import { LocalStorageNoteRepository } from './infrastructure/persistence/local-storage-note.repository';
 import { LocalStorageProjectRepository } from './infrastructure/persistence/local-storage-project.repository';
 import { LocalStorageSubtaskRepository } from './infrastructure/persistence/local-storage-subtask.repository';
+import { LocalStorageTaskResultRepository } from './infrastructure/persistence/local-storage-task-result.repository';
 import { LocalStorageTaskRepository } from './infrastructure/persistence/local-storage-task.repository';
 import { LocalStorageWorkspacePreferences } from './infrastructure/preferences/local-storage-workspace-preferences';
 import { SystemClock } from './infrastructure/time/system-clock';
@@ -74,6 +78,7 @@ export const appConfig: ApplicationConfig = {
     desktopAware(ProjectRepository, IpcProjectRepository, LocalStorageProjectRepository),
     desktopAware(NoteRepository, IpcNoteRepository, LocalStorageNoteRepository),
     desktopAware(SubtaskRepository, IpcSubtaskRepository, LocalStorageSubtaskRepository),
+    desktopAware(TaskResultRepository, IpcTaskResultRepository, LocalStorageTaskResultRepository),
     desktopAware(ActivityRepository, IpcActivityRepository, LocalStorageActivityRepository),
     desktopAware(AiSettingsRepository, IpcAiSettingsRepository, LocalStorageAiSettingsRepository),
     desktopAware(AttachmentRepository, IpcAttachmentRepository, IndexedDbAttachmentRepository),
@@ -105,6 +110,7 @@ export const appConfig: ApplicationConfig = {
       const themeStore = inject(ThemeStore);
       const projectsStore = inject(ProjectsStore);
       const subtasksStore = inject(SubtasksStore);
+      const taskResultsStore = inject(TaskResultsStore);
       const notesStore = inject(NotesStore);
       const boardStore = inject(BoardStore);
       const aiSettingsStore = inject(AiSettingsStore);
@@ -115,6 +121,7 @@ export const appConfig: ApplicationConfig = {
       const ipcWarmups = [
         inject(IpcProjectRepository),
         inject(IpcTaskRepository),
+        inject(IpcTaskResultRepository),
         inject(IpcSubtaskRepository),
         inject(IpcNoteRepository),
         inject(IpcActivityRepository),
@@ -140,6 +147,7 @@ export const appConfig: ApplicationConfig = {
       subtasksStore.hydrate();
       notesStore.hydrate();
       boardStore.hydrate();
+      taskResultsStore.hydrate();
       aiSettingsStore.hydrate();
 
       // External writers (MCP tools) invalidate the cached rows; keep the

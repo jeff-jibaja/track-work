@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { SubtasksStore } from '../../../../../application/subtasks.store';
+import { TaskResultsStore } from '../../../../../application/task-results.store';
 import { Task } from '../../../../../domain/entities/task.model';
 import { WorkspacePreferences } from '../../../../../domain/ports/workspace-preferences.port';
 import { CelebrationsStore } from '../../../../shared/animations/celebrations.store';
@@ -99,6 +100,7 @@ describe('TaskCardComponent – done transition detection (HU-015)', () => {
           provide: SubtasksStore,
           useValue: { summary: () => ({ total: 0, done: 0, donePoints: 0, points: 0 }) },
         },
+        { provide: TaskResultsStore, useValue: { count: () => 0 } },
         { provide: WorkspacePreferences, useClass: FakePreferences },
         { provide: CelebrationsStore, useValue: celebrations },
       ],
@@ -209,6 +211,7 @@ describe('TaskCardComponent – keyboard move affordance (a11y)', () => {
           provide: SubtasksStore,
           useValue: { summary: () => ({ total: 0, done: 0, donePoints: 0, points: 0 }) },
         },
+        { provide: TaskResultsStore, useValue: { count: () => 0 } },
         { provide: WorkspacePreferences, useClass: FakePreferences },
         { provide: CelebrationsStore, useValue: { animationsAllowed: () => false, shouldCelebrateOnMount: () => false, sound: () => false } },
       ],

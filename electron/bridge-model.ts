@@ -53,6 +53,15 @@ export interface SubtaskPayload {
   readonly createdAt: string;
 }
 
+/** One append-only result entry of a task (what was done / touched). */
+export interface TaskResultPayload {
+  readonly id: string;
+  readonly projectId: string;
+  readonly taskId: string;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
 export interface NoteAttachmentPayload {
   readonly fileName: string;
   readonly mimeType: string;
@@ -159,6 +168,8 @@ export interface WorkspaceBackupPayload {
   readonly subtasks: readonly SubtaskPayload[];
   readonly notes: readonly NotePayload[];
   readonly activity: readonly ActivityEntryPayload[];
+  /** Append-only task results; absent in backups written before v4. */
+  readonly taskResults?: readonly TaskResultPayload[];
   readonly aiSettings: AiSettingsPayload;
   readonly attachments: readonly BackupAttachmentPayload[];
 }
@@ -171,6 +182,7 @@ export interface BackupImportResult {
     readonly tasks: number;
     readonly subtasks: number;
     readonly notes: number;
+    readonly taskResults?: number;
   };
 }
 
@@ -230,7 +242,13 @@ export interface AgentFilePayload {
 // ---- External workspace changes (MCP) ------------------------------------
 
 /** Tables an external writer (MCP) may change while the window is open. */
-export type WorkspaceScopePayload = 'projects' | 'tasks' | 'subtasks' | 'notes' | 'activity';
+export type WorkspaceScopePayload =
+  | 'projects'
+  | 'tasks'
+  | 'task-results'
+  | 'subtasks'
+  | 'notes'
+  | 'activity';
 
 /**
  * Invalidation notice: the SQLite rows behind these scopes changed outside the
@@ -257,6 +275,10 @@ export interface TrackworkBridge {
   readonly subtasks: {
     load(): Promise<readonly SubtaskPayload[]>;
     save(subtasks: readonly SubtaskPayload[]): Promise<void>;
+  };
+  readonly taskResults: {
+    load(): Promise<readonly TaskResultPayload[]>;
+    save(results: readonly TaskResultPayload[]): Promise<void>;
   };
   readonly notes: {
     load(): Promise<readonly NotePayload[]>;

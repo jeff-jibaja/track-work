@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { ProjectPayload, TaskPayload, WorkspaceChangedPayload } from '../../../electron/bridge-model';
+import type { ProjectPayload, TaskPayload, TaskResultPayload, WorkspaceChangedPayload } from '../../../electron/bridge-model';
 import { ActivityRepository } from '../domain/ports/activity.repository';
 import { AttachmentRepository } from '../domain/ports/attachment.repository';
 import { Clock } from '../domain/ports/clock.port';
@@ -8,6 +8,7 @@ import { NoteRepository } from '../domain/ports/note.repository';
 import { ProjectRepository } from '../domain/ports/project.repository';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
 import { TaskRepository } from '../domain/ports/task-repository.port';
+import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { WorkspacePreferences } from '../domain/ports/workspace-preferences.port';
 import { IpcActivityRepository } from '../infrastructure/desktop/ipc-activity.repository';
 import { IpcAttachmentRepository } from '../infrastructure/desktop/ipc-attachment.repository';
@@ -15,8 +16,10 @@ import { IpcNoteRepository } from '../infrastructure/desktop/ipc-note.repository
 import { IpcProjectRepository } from '../infrastructure/desktop/ipc-project.repository';
 import { IpcSubtaskRepository } from '../infrastructure/desktop/ipc-subtask.repository';
 import { IpcTaskRepository } from '../infrastructure/desktop/ipc-task.repository';
+import { IpcTaskResultRepository } from '../infrastructure/desktop/ipc-task-result.repository';
 import { LocalStorageWorkspacePreferences } from '../infrastructure/preferences/local-storage-workspace-preferences';
 import { BoardStore } from './board.store';
+import { TaskResultsStore } from './task-results.store';
 import { WorkspaceSyncService } from './workspace-sync.service';
 
 class FixedClock extends Clock {
@@ -43,6 +46,7 @@ interface SyncBridge {
   tasks: { load(): Promise<readonly TaskPayload[]> };
   projects: { load(): Promise<readonly ProjectPayload[]> };
   subtasks: { load(): Promise<readonly never[]> };
+  taskResults: { load(): Promise<readonly TaskResultPayload[]> };
   notes: { load(): Promise<readonly never[]> };
   activity: { load(): Promise<readonly never[]> };
   workspace: {
@@ -53,6 +57,8 @@ interface SyncBridge {
 class FakeBridge implements SyncBridge {
   tasksRows: TaskPayload[] = [];
   taskLoads = 0;
+  taskResultsRows: TaskResultPayload[] = [];
+  taskResultLoads = 0;
   projectsRows: ProjectPayload[] = [
     {
       id: 'p1',
@@ -77,6 +83,12 @@ class FakeBridge implements SyncBridge {
 
   readonly projects = { load: () => Promise.resolve(this.projectsRows) };
   readonly subtasks = { load: () => Promise.resolve([]) };
+  readonly taskResults = {
+    load: () => {
+      this.taskResultLoads += 1;
+      return Promise.resolve(this.taskResultsRows);
+    },
+  };
   readonly notes = { load: () => Promise.resolve([]) };
   readonly activity = { load: () => Promise.resolve([]) };
 
@@ -117,6 +129,7 @@ describe('WorkspaceSyncService', () => {
         { provide: TaskRepository, useExisting: IpcTaskRepository },
         { provide: ProjectRepository, useExisting: IpcProjectRepository },
         { provide: SubtaskRepository, useExisting: IpcSubtaskRepository },
+        { provide: TaskResultRepository, useExisting: IpcTaskResultRepository },
         { provide: NoteRepository, useExisting: IpcNoteRepository },
         { provide: ActivityRepository, useExisting: IpcActivityRepository },
         { provide: WorkspacePreferences, useClass: LocalStorageWorkspacePreferences },
@@ -164,6 +177,39 @@ describe('WorkspaceSyncService', () => {
     expect(board.tasks()[0].status).toBe('done');
   });
 
+  it('re-reads task results written externally and re-hydrates the log', async () => {
+    bridge.taskResultsRows = [
+      {
+        id: 'old',
+        projectId: 'p1',
+        taskId: 'a',
+        body: 'first',
+        createdAt: '2026-11-17T09:00:00.000Z',
+      },
+    ];
+    await boot();
+    const repository = TestBed.inject(IpcTaskResultRepository);
+    await repository.warmup();
+    const results = TestBed.inject(TaskResultsStore);
+    results.hydrate();
+    expect(results.count('a')).toBe(1);
+
+    bridge.taskResultsRows = [
+      ...bridge.taskResultsRows,
+      {
+        id: 'new',
+        projectId: 'p1',
+        taskId: 'a',
+        body: 'second',
+        createdAt: '2026-11-17T11:00:00.000Z',
+      },
+    ];
+    bridge.emit({ scopes: ['task-results'], origin: 'mcp' });
+    await service.flush();
+
+    expect(results.forTask('a').map((result) => result.id)).toEqual(['new', 'old']);
+  });
+
   it('coalesces a burst of invalidations into a single reload', async () => {
     bridge.tasksRows = [task('a')];
     await boot();
@@ -198,6 +244,7 @@ describe('WorkspaceSyncService', () => {
         { provide: TaskRepository, useExisting: IpcTaskRepository },
         { provide: ProjectRepository, useExisting: IpcProjectRepository },
         { provide: SubtaskRepository, useExisting: IpcSubtaskRepository },
+        { provide: TaskResultRepository, useExisting: IpcTaskResultRepository },
         { provide: NoteRepository, useExisting: IpcNoteRepository },
         { provide: ActivityRepository, useExisting: IpcActivityRepository },
         { provide: WorkspacePreferences, useClass: LocalStorageWorkspacePreferences },

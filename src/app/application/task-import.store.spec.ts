@@ -10,6 +10,7 @@ import { ProjectNote } from '../domain/entities/project-note.model';
 import { Project } from '../domain/entities/project.model';
 import { Subtask } from '../domain/entities/subtask.model';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
+import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { Task } from '../domain/entities/task.model';
 import { TaskRepository } from '../domain/ports/task-repository.port';
 import { IdGenerator } from '../domain/ports/id-generator.port';
@@ -141,6 +142,7 @@ describe('TaskImportStore', () => {
       providers: [
         { provide: TaskRepository, useValue: tasksRepo },
         { provide: SubtaskRepository, useValue: subtasksRepo },
+        { provide: TaskResultRepository, useValue: { load: () => [], save: () => undefined } },
         { provide: ProjectRepository, useValue: new FakeProjectRepository() },
         { provide: NoteRepository, useValue: new FakeNoteRepository() },
         { provide: ActivityRepository, useValue: activityRepo },

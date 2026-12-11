@@ -17,6 +17,7 @@ import { NoteRepository } from '../domain/ports/note.repository';
 import { ProjectNote } from '../domain/entities/project-note.model';
 import { ProjectRepository } from '../domain/ports/project.repository';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
+import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { Subtask } from '../domain/entities/subtask.model';
 import { TaskRepository } from '../domain/ports/task-repository.port';
 import { WorkspacePreferences } from '../domain/ports/workspace-preferences.port';
@@ -209,6 +210,7 @@ describe('ProjectAiSuggestionsStore', () => {
           useValue: new FakeProjectRepository([rootProject, leafProject]),
         },
         { provide: SubtaskRepository, useValue: new FakeSubtaskRepository() },
+        { provide: TaskResultRepository, useValue: { load: () => [], save: () => undefined } },
         { provide: ActivityRepository, useValue: activityRepository },
         { provide: AttachmentRepository, useValue: new FakeAttachmentRepository(blobs) },
         { provide: NoteRepository, useValue: new FakeNoteRepository(notes) },

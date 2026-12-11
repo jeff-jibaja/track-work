@@ -23,7 +23,10 @@ import {
 } from '../../../../../domain/entities/subtask.model';
 import { Task } from '../../../../../domain/entities/task.model';
 import { Clock } from '../../../../../domain/ports/clock.port';
+import { normalizeTaskResultBody } from '../../../../../domain/entities/task-result.model';
+import { TaskResultsStore } from '../../../../../application/task-results.store';
 import { PointsPipe } from '../../../../shared/pipes/points.pipe';
+import { TimestampPipe } from '../../../../shared/pipes/timestamp.pipe';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
 import { IconComponent } from '../../../../shared/ui/icon/icon';
 import { ModalComponent } from '../../../../shared/ui/modal/modal';
@@ -53,6 +56,7 @@ import { SubtaskSuggestionsComponent } from '../subtask-suggestions/subtask-sugg
     ButtonComponent,
     IconComponent,
     PointsPipe,
+    TimestampPipe,
     SubtaskFormComponent,
     SubtaskItemComponent,
     SubtaskSuggestionsComponent,
@@ -192,6 +196,68 @@ import { SubtaskSuggestionsComponent } from '../subtask-suggestions/subtask-sugg
             </li>
           }
         </ol>
+
+        <section class="results" aria-label="Task results">
+          <header class="results__head">
+            <h3 class="results__title">Results</h3>
+            <span class="results__count">
+              {{ results().length }} {{ results().length === 1 ? 'entry' : 'entries' }}
+            </span>
+          </header>
+
+          <div class="results__composer">
+            <textarea
+              class="results__input"
+              rows="3"
+              [attr.maxlength]="2000"
+              aria-label="What was done on this task"
+              placeholder="What was done? What did you touch? Leave the next step clear."
+              [value]="resultDraft()"
+              (input)="resultDraft.set($any($event.target).value)"
+              (keydown.control.enter)="addResult($event)"
+              (keydown.meta.enter)="addResult($event)"
+            ></textarea>
+            <div class="results__actions">
+              <span class="results__hint">⌘/Ctrl + Enter to save</span>
+              <button
+                appButton
+                variant="dark"
+                size="sm"
+                type="button"
+                [disabled]="!canAddResult()"
+                (click)="addResult()"
+              >
+                <app-icon name="plus" [size]="11" [weight]="2" />
+                Add result
+              </button>
+            </div>
+          </div>
+
+          <ol class="results__list">
+            @for (result of results(); track result.id) {
+              <li class="results__item">
+                <div class="results__item-head">
+                  <time class="results__time" [attr.datetime]="result.createdAt">
+                    {{ result.createdAt | timestamp }}
+                  </time>
+                  <button
+                    type="button"
+                    class="results__delete"
+                    aria-label="Delete result"
+                    (click)="removeResult(result.id)"
+                  >
+                    <app-icon name="trash" [size]="11" />
+                  </button>
+                </div>
+                <p class="results__body">{{ result.body }}</p>
+              </li>
+            } @empty {
+              <li class="results__empty">
+                No results recorded yet. Log what you did so the task keeps its own history.
+              </li>
+            }
+          </ol>
+        </section>
       </div>
     </app-modal>
 
@@ -224,6 +290,7 @@ export class TaskDetailModalComponent {
   readonly closed = output<void>();
 
   private readonly subtasksStore = inject(SubtasksStore);
+  private readonly taskResultsStore = inject(TaskResultsStore);
   private readonly notes = inject(NotesStore);
   private readonly projectsStore = inject(ProjectsStore);
   protected readonly ai = inject(AiSuggestionsStore);
@@ -234,6 +301,13 @@ export class TaskDetailModalComponent {
   protected readonly editingId = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);
   protected readonly agentConfigOpen = signal(false);
+
+  /** Append-only results of the task, newest first. */
+  protected readonly results = computed(() => this.taskResultsStore.forTask(this.task().id));
+  protected readonly resultDraft = signal('');
+  protected readonly canAddResult = computed(
+    () => normalizeTaskResultBody(this.resultDraft()).length > 0,
+  );
 
   /** Current agent run target: the task itself, or one subtask. */
   protected readonly agentRunTarget = signal<{
@@ -306,6 +380,24 @@ export class TaskDetailModalComponent {
       });
     }
     this.ai.clear();
+  }
+
+  protected addResult(event?: Event): void {
+    event?.preventDefault();
+    if (!this.canAddResult()) {
+      return;
+    }
+
+    const added = this.taskResultsStore.add(this.task().projectId, this.task().id, {
+      body: this.resultDraft(),
+    });
+    if (added) {
+      this.resultDraft.set('');
+    }
+  }
+
+  protected removeResult(resultId: string): void {
+    this.taskResultsStore.remove(resultId);
   }
 
   protected addSubtask(draft: SubtaskDraft): void {

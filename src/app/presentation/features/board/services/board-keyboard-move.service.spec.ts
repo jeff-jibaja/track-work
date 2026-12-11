@@ -15,6 +15,7 @@ import { ProjectNote } from '../../../../domain/entities/project-note.model';
 import { ProjectRepository } from '../../../../domain/ports/project.repository';
 import { Subtask } from '../../../../domain/entities/subtask.model';
 import { SubtaskRepository } from '../../../../domain/ports/subtask.repository';
+import { TaskResultRepository } from '../../../../domain/ports/task-result.repository';
 import { TaskRepository } from '../../../../domain/ports/task-repository.port';
 import { WorkspacePreferences } from '../../../../domain/ports/workspace-preferences.port';
 import { BoardKeyboardMoveService } from './board-keyboard-move.service';
@@ -123,6 +124,7 @@ describe('BoardKeyboardMoveService – keyboard alternative to drag & drop', () 
         { provide: TaskRepository, useValue: new FakeTaskRepository(initial) },
         { provide: ProjectRepository, useValue: new FakeProjectRepository([project]) },
         { provide: SubtaskRepository, useValue: new FakeSubtaskRepository() },
+        { provide: TaskResultRepository, useValue: { load: () => [], save: () => undefined } },
         { provide: ActivityRepository, useValue: new FakeActivityRepository() },
         { provide: AttachmentRepository, useValue: new FakeAttachmentRepository() },
         { provide: NoteRepository, useValue: new FakeNoteRepository() },

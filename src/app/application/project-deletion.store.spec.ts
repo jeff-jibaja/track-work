@@ -10,6 +10,7 @@ import { NoteRepository } from '../domain/ports/note.repository';
 import { ProjectRepository } from '../domain/ports/project.repository';
 import { Subtask } from '../domain/entities/subtask.model';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
+import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { Task } from '../domain/entities/task.model';
 import { TaskRepository } from '../domain/ports/task-repository.port';
 import {
@@ -211,6 +212,7 @@ describe('Project cascade deletion (HU-009)', () => {
         { provide: TaskRepository, useValue: taskRepository },
         { provide: ProjectRepository, useValue: projectRepository },
         { provide: SubtaskRepository, useValue: subtaskRepository },
+        { provide: TaskResultRepository, useValue: { load: () => [], save: () => undefined } },
         { provide: NoteRepository, useValue: noteRepository },
         { provide: ActivityRepository, useValue: activityRepository },
         { provide: AttachmentRepository, useValue: attachments },

@@ -15,6 +15,7 @@ import { ProjectNote } from '../domain/entities/project-note.model';
 import { Project, toMeasurement } from '../domain/entities/project.model';
 import { Subtask } from '../domain/entities/subtask.model';
 import { Task } from '../domain/entities/task.model';
+import { TaskResult } from '../domain/entities/task-result.model';
 
 export const BACKUP_FORMAT = 'track-work-backup';
 export const BACKUP_VERSION = 1;
@@ -37,6 +38,7 @@ export interface WorkspaceBackup {
   readonly projects: readonly Project[];
   readonly tasks: readonly Task[];
   readonly subtasks: readonly Subtask[];
+  readonly taskResults: readonly TaskResult[];
   readonly notes: readonly ProjectNote[];
   readonly activity: readonly ActivityEntry[];
   readonly aiSettings: AiSettings;
@@ -52,6 +54,7 @@ export interface ImportResult {
     readonly tasks: number;
     readonly subtasks: number;
     readonly notes: number;
+    readonly taskResults?: number;
   };
   /** True when local data was replaced (desktop: the window should reload). */
   readonly dataReplaced?: boolean;
@@ -115,11 +118,16 @@ export function validateBackup(value: unknown): { ok: true; backup: WorkspaceBac
   const projectsRaw = requireArray('projects');
   const tasksRaw = requireArray('tasks');
   const subtasksRaw = requireArray('subtasks');
+  // Results arrived after the first backups shipped: absent means "none",
+  // so a file written by an older version still imports.
+  const taskResultsRaw =
+    value['taskResults'] === undefined ? [] : requireArray('taskResults');
   const notesRaw = requireArray('notes');
   const activityRaw = requireArray('activity');
   const attachmentsRaw = requireArray('attachments');
   if (projectsRaw === null || tasksRaw === null || subtasksRaw === null ||
-      notesRaw === null || activityRaw === null || attachmentsRaw === null) {
+      taskResultsRaw === null || notesRaw === null || activityRaw === null ||
+      attachmentsRaw === null) {
     return { ok: false, error: 'The backup is missing one or more entity lists.' };
   }
 
@@ -311,6 +319,47 @@ export function validateBackup(value: unknown): { ok: true; backup: WorkspaceBac
     } as unknown as Subtask);
   }
 
+  // ---- task results ----------------------------------------------------
+  const resultIds = new Set<string>();
+  const taskResults: TaskResult[] = [];
+  for (const raw of taskResultsRaw) {
+    if (!isRecord(raw)) {
+      return { ok: false, error: 'A task result entry is not an object.' };
+    }
+    if (!isNonEmptyString(raw['id']) || !isNonEmptyString(raw['taskId'])) {
+      return { ok: false, error: 'Every task result needs an id and a task reference.' };
+    }
+    if (!isNonEmptyString(raw['projectId'])) {
+      return { ok: false, error: 'Every task result needs a project reference.' };
+    }
+    if (resultIds.has(raw['id'])) {
+      return { ok: false, error: `Duplicate task result id "${raw['id']}".` };
+    }
+    if (!taskIds.has(raw['taskId'])) {
+      return { ok: false, error: `Task result "${raw['id']}" references unknown task "${raw['taskId']}".` };
+    }
+    if (!projectIds.has(raw['projectId'])) {
+      return { ok: false, error: `Task result "${raw['id']}" references unknown project "${raw['projectId']}".` };
+    }
+    if (raw['projectId'] !== taskOf.get(raw['taskId'])) {
+      return { ok: false, error: `Task result "${raw['id']}" does not belong to its task's project.` };
+    }
+    if (!isNonEmptyString(raw['body'])) {
+      return { ok: false, error: `Task result "${raw['id']}" has an empty body.` };
+    }
+    if (!isIsoish(raw['createdAt'])) {
+      return { ok: false, error: `Task result "${raw['id']}" has an invalid creation date.` };
+    }
+    resultIds.add(raw['id']);
+    taskResults.push({
+      id: raw['id'],
+      projectId: raw['projectId'],
+      taskId: raw['taskId'],
+      body: raw['body'],
+      createdAt: raw['createdAt'],
+    });
+  }
+
   const noteIds = new Set<string>();
   const notes: ProjectNote[] = [];
   for (const raw of notesRaw) {
@@ -482,6 +531,7 @@ export function validateBackup(value: unknown): { ok: true; backup: WorkspaceBac
       projects,
       tasks,
       subtasks,
+      taskResults,
       notes,
       activity,
       aiSettings,
@@ -499,6 +549,7 @@ export function assembleBackup(params: {
   readonly projects: readonly Project[];
   readonly tasks: readonly Task[];
   readonly subtasks: readonly Subtask[];
+  readonly taskResults: readonly TaskResult[];
   readonly notes: readonly ProjectNote[];
   readonly activity: readonly ActivityEntry[];
   readonly aiSettings: AiSettings;

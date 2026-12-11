@@ -6,11 +6,13 @@ import { IpcNoteRepository } from '../infrastructure/desktop/ipc-note.repository
 import { IpcProjectRepository } from '../infrastructure/desktop/ipc-project.repository';
 import { IpcSubtaskRepository } from '../infrastructure/desktop/ipc-subtask.repository';
 import { IpcTaskRepository } from '../infrastructure/desktop/ipc-task.repository';
+import { IpcTaskResultRepository } from '../infrastructure/desktop/ipc-task-result.repository';
 import { ActivityStore } from './activity.store';
 import { BoardStore } from './board.store';
 import { NotesStore } from './notes.store';
 import { ProjectsStore } from './projects.store';
 import { SubtasksStore } from './subtasks.store';
+import { TaskResultsStore } from './task-results.store';
 
 /**
  * How long to wait before re-reading, so a burst of MCP tool calls (create +
@@ -36,12 +38,14 @@ export class WorkspaceSyncService {
   private readonly taskRepository = inject(IpcTaskRepository);
   private readonly projectRepository = inject(IpcProjectRepository);
   private readonly subtaskRepository = inject(IpcSubtaskRepository);
+  private readonly taskResultRepository = inject(IpcTaskResultRepository);
   private readonly noteRepository = inject(IpcNoteRepository);
   private readonly activityRepository = inject(IpcActivityRepository);
 
   private readonly board = inject(BoardStore);
   private readonly projects = inject(ProjectsStore);
   private readonly subtasks = inject(SubtasksStore);
+  private readonly taskResults = inject(TaskResultsStore);
   private readonly notes = inject(NotesStore);
   private readonly activity = inject(ActivityStore);
 
@@ -128,6 +132,10 @@ export class WorkspaceSyncService {
     if (scopes.has('subtasks')) {
       await this.subtaskRepository.warmup();
       this.subtasks.hydrate();
+    }
+    if (scopes.has('task-results')) {
+      await this.taskResultRepository.warmup();
+      this.taskResults.hydrate();
     }
     if (scopes.has('notes')) {
       await this.noteRepository.warmup();

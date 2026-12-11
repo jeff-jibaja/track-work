@@ -20,6 +20,7 @@ import { AiSettingsRepository } from '../domain/ports/ai-settings.repository';
 import { NoteRepository } from '../domain/ports/note.repository';
 import { ProjectRepository } from '../domain/ports/project.repository';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
+import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { TaskRepository } from '../domain/ports/task-repository.port';
 import { ActivityStore } from './activity.store';
 import { AiSettingsStore } from './ai-settings.store';
@@ -28,6 +29,7 @@ import { BoardStore } from './board.store';
 import { NotesStore } from './notes.store';
 import { ProjectsStore } from './projects.store';
 import { SubtasksStore } from './subtasks.store';
+import { TaskResultsStore } from './task-results.store';
 import { desktopBridge } from '../infrastructure/desktop/desktop-bridge';
 import { subtaskAttachmentKey } from '../domain/entities/subtask.model';
 import { WorkspaceBackupPayload } from '../../../electron/bridge-model';
@@ -58,6 +60,7 @@ export class BackupStore {
   private readonly taskRepository = inject(TaskRepository);
   private readonly projectRepository = inject(ProjectRepository);
   private readonly subtaskRepository = inject(SubtaskRepository);
+  private readonly taskResultRepository = inject(TaskResultRepository);
   private readonly noteRepository = inject(NoteRepository);
   private readonly activityRepository = inject(ActivityRepository);
   private readonly aiSettingsRepository = inject(AiSettingsRepository);
@@ -66,6 +69,7 @@ export class BackupStore {
   private readonly boardStore = inject(BoardStore);
   private readonly projectsStore = inject(ProjectsStore);
   private readonly subtasksStore = inject(SubtasksStore);
+  private readonly taskResultsStore = inject(TaskResultsStore);
   private readonly notesStore = inject(NotesStore);
   private readonly activityStore = inject(ActivityStore);
   private readonly aiSettingsStore = inject(AiSettingsStore);
@@ -83,6 +87,7 @@ export class BackupStore {
       const allProjects = this.projectRepository.load();
       const allTasks = this.taskRepository.load();
       const allSubtasks = this.subtaskRepository.load();
+      const allTaskResults = this.taskResultRepository.load();
       const allNotes = this.noteRepository.load();
       const allActivity = this.activityRepository.load();
       const allAiSettings = (await this.aiSettingsRepository.load()) ?? DEFAULT_AI_SETTINGS;
@@ -124,6 +129,7 @@ export class BackupStore {
         projects: allProjects,
         tasks: allTasks,
         subtasks: allSubtasks,
+        taskResults: allTaskResults,
         notes: allNotes,
         activity: allActivity,
         aiSettings: allAiSettings,
@@ -184,6 +190,7 @@ export class BackupStore {
       this.projectRepository.save(backup.projects);
       this.taskRepository.save(backup.tasks);
       this.subtaskRepository.save(backup.subtasks);
+      this.taskResultRepository.save(backup.taskResults);
       this.noteRepository.save(backup.notes);
       this.activityRepository.save(backup.activity);
       this.aiSettingsRepository.save(backup.aiSettings);
@@ -219,6 +226,7 @@ export class BackupStore {
     this.activityStore.hydrate();
     this.projectsStore.hydrate();
     this.subtasksStore.hydrate();
+    this.taskResultsStore.hydrate();
     this.notesStore.hydrate();
     this.boardStore.hydrate();
     this.aiSettingsStore.hydrate();
@@ -248,6 +256,7 @@ function countsOf(backup: WorkspaceBackup): ImportResult['counts'] {
     projects: backup.projects.length,
     tasks: backup.tasks.length,
     subtasks: backup.subtasks.length,
+    taskResults: backup.taskResults.length,
     notes: backup.notes.length,
   };
 }

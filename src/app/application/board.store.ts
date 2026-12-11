@@ -23,6 +23,7 @@ import {
 import { NotesStore } from './notes.store';
 import { ProjectsStore } from './projects.store';
 import { SubtasksStore } from './subtasks.store';
+import { TaskResultsStore } from './task-results.store';
 import { AddTaskUseCase } from './use-cases/add-task.use-case';
 import { DeleteTaskUseCase } from './use-cases/delete-task.use-case';
 import { LoadBoardUseCase } from './use-cases/load-board.use-case';
@@ -71,6 +72,7 @@ export class BoardStore {
   private readonly projects = inject(ProjectsStore);
   private readonly activity = inject(ActivityStore);
   private readonly subtasks = inject(SubtasksStore);
+  private readonly taskResults = inject(TaskResultsStore);
   private readonly notes = inject(NotesStore);
 
   private readonly state = signal<readonly Task[]>([]);
@@ -246,6 +248,7 @@ export class BoardStore {
 
     this.commit(next);
     this.subtasks.removeForTask(taskId);
+    this.taskResults.removeForTask(taskId);
     this.activity.record({
       projectId: before.projectId,
       type: 'task.deleted',
@@ -306,7 +309,7 @@ export class BoardStore {
     }
 
     this.commit(result.tasks);
-
+    this.taskResults.reassignProject(taskIds, targetProjectId);
     const titleOf = (projectId: string): string =>
       this.projects.projects().find((project) => project.id === projectId)?.title ?? '—';
 
@@ -387,6 +390,7 @@ export class BoardStore {
     if (doomedTasks.length) {
       this.commit(this.state().filter((task) => !scope.has(task.projectId)));
       this.subtasks.removeForTasks(doomedTasks.map((task) => task.id));
+      this.taskResults.removeForTasks(doomedTasks.map((task) => task.id));
     }
 
     // 3. Notes of the subtree + their binaries.

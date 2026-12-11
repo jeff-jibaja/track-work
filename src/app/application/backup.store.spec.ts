@@ -8,6 +8,7 @@ import { IdGenerator } from '../domain/ports/id-generator.port';
 import { NoteRepository } from '../domain/ports/note.repository';
 import { ProjectRepository } from '../domain/ports/project.repository';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
+import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { TaskRepository } from '../domain/ports/task-repository.port';
 import { WorkspacePreferences } from '../domain/ports/workspace-preferences.port';
 import { DEFAULT_AI_SETTINGS } from '../domain/entities/ai-settings.model';
@@ -34,6 +35,7 @@ function makeBackup(): WorkspaceBackup {
     projects: [project],
     tasks: [],
     subtasks: [],
+    taskResults: [],
     notes: [
       {
         id: 'n1',
@@ -62,6 +64,10 @@ class FakeProjectRepository {
   save = vi.fn();
 }
 class FakeSubtaskRepository {
+  load = vi.fn(() => []);
+  save = vi.fn();
+}
+class FakeTaskResultRepository {
   load = vi.fn(() => []);
   save = vi.fn();
 }
@@ -126,6 +132,7 @@ describe('BackupStore', () => {
     TestBed.overrideProvider(TaskRepository, { useValue: new FakeTaskRepository() })
       .overrideProvider(ProjectRepository, { useValue: projectFake })
       .overrideProvider(SubtaskRepository, { useValue: new FakeSubtaskRepository() })
+      .overrideProvider(TaskResultRepository, { useValue: new FakeTaskResultRepository() })
       .overrideProvider(NoteRepository, { useValue: new FakeNoteRepository() })
       .overrideProvider(ActivityRepository, { useValue: new FakeActivityRepository() })
       .overrideProvider(AiSettingsRepository, { useValue: new FakeAiSettingsRepository() })

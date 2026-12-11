@@ -15,6 +15,7 @@ import type {
   SubtaskPayload,
   SyncConflictChoice,
   TaskPayload,
+  TaskResultPayload,
   WorkspaceBackupPayload,
   WorkspaceScopePayload,
 } from './bridge-model';
@@ -268,7 +269,7 @@ interface ProjectRow {
 }
 
 interface SubtaskRow extends Record<string, unknown> {}
-
+interface TaskResultRow extends Record<string, unknown> {}
 interface NoteRow extends Record<string, unknown> {}
 
 interface ActivityRow extends Record<string, unknown> {}
@@ -452,6 +453,41 @@ function registerIpcHandlers(): void {
         ),
       );
       await pruneOrphanAttachments(d);
+    },
+  );
+
+  ipcMain.handle('task-results:load', async (): Promise<TaskResultPayload[]> => {
+    const rows = (await requireDb().all(
+      `SELECT id, project_id AS projectId, task_id AS taskId, body, created_at AS createdAt
+       FROM task_results ORDER BY created_at DESC`,
+    )) as unknown as TaskResultRow[];
+
+    return rows.map((row) => ({
+      id: String(row['id']),
+      projectId: String(row['projectId']),
+      taskId: String(row['taskId']),
+      body: String(row['body']),
+      createdAt: String(row['createdAt']),
+    }));
+  });
+
+  ipcMain.handle(
+    'task-results:save',
+    async (_event, results: readonly TaskResultPayload[]): Promise<void> => {
+      const d = requireDb();
+      await replaceAll(d, 'task_results', results, (result) =>
+        d.run(
+          `INSERT INTO task_results (id, project_id, task_id, body, created_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id,
+           task_id = excluded.task_id, body = excluded.body, created_at = excluded.created_at`,
+          result.id,
+          result.projectId,
+          result.taskId,
+          result.body,
+          result.createdAt,
+        ),
+      );
     },
   );
 
@@ -888,6 +924,7 @@ function registerIpcHandlers(): void {
         const counts = {
           projects: backup.projects.length,
           tasks: backup.tasks.length,
+          taskResults: backup.taskResults?.length ?? 0,
           subtasks: backup.subtasks.length,
           notes: backup.notes.length,
         };
@@ -923,6 +960,18 @@ function registerIpcHandlers(): void {
               task.note,
               task.status,
               task.points,
+            );
+          }
+
+          for (const result of backup.taskResults ?? []) {
+            await d.run(
+              `INSERT INTO task_results (id, project_id, task_id, body, created_at)
+               VALUES (?, ?, ?, ?, ?)`,
+              result.id,
+              result.projectId,
+              result.taskId,
+              result.body,
+              result.createdAt,
             );
           }
 

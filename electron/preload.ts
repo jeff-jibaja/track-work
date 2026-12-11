@@ -19,6 +19,10 @@ const bridge: TrackworkBridge = {
     load: () => ipcRenderer.invoke('subtasks:load'),
     save: (subtasks) => ipcRenderer.invoke('subtasks:save', subtasks),
   },
+  taskResults: {
+    load: () => ipcRenderer.invoke('task-results:load'),
+    save: (results) => ipcRenderer.invoke('task-results:save', results),
+  },
   notes: {
     load: () => ipcRenderer.invoke('notes:load'),
     save: (notes) => ipcRenderer.invoke('notes:save', notes),

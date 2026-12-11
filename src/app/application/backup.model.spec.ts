@@ -4,6 +4,7 @@ import { AiSettings, DEFAULT_AI_SETTINGS } from '../domain/entities/ai-settings.
 import { Project } from '../domain/entities/project.model';
 import { Subtask } from '../domain/entities/subtask.model';
 import { Task } from '../domain/entities/task.model';
+import { TaskResult } from '../domain/entities/task-result.model';
 import { assembleBackup, validateBackup, WorkspaceBackup } from './backup.model';
 
 const project: Project = {
@@ -24,6 +25,14 @@ const task: Task = {
   note: '',
   status: 'done',
   points: 5,
+};
+
+const taskResult: TaskResult = {
+  id: 'r1',
+  projectId: 'p1',
+  taskId: 't1',
+  body: 'Shipped the copy and linked the note.',
+  createdAt: '2026-11-02T10:00:00.000Z',
 };
 
 const subtask: Subtask = {
@@ -70,6 +79,7 @@ function baseBackup(): WorkspaceBackup {
     projects: [project],
     tasks: [task],
     subtasks: [subtask],
+    taskResults: [taskResult],
     notes: [note],
     activity: [activity],
     aiSettings,
@@ -114,6 +124,35 @@ describe('validateBackup', () => {
     const result = validateBackup(broken);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('unknown project');
+  });
+
+  it('accepts older backups that predate task results', () => {
+    const { taskResults: _omitted, ...legacy } = baseBackup();
+    const result = validateBackup(JSON.parse(JSON.stringify(legacy)));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.backup.taskResults).toEqual([]);
+    }
+  });
+
+  it('rejects task results referencing unknown tasks', () => {
+    const backup = baseBackup();
+    const broken = { ...backup, taskResults: [{ ...taskResult, taskId: 'ghost' }] };
+    const result = validateBackup(broken);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('unknown task');
+  });
+
+  it('rejects task results whose project differs from their task project', () => {
+    const backup = baseBackup();
+    const broken = {
+      ...backup,
+      projects: [...backup.projects, { ...project, id: 'p2' }],
+      taskResults: [{ ...taskResult, projectId: 'p2' }],
+    };
+    const result = validateBackup(broken);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("task's project");
   });
 
   it('rejects duplicate entity ids', () => {

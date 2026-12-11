@@ -9,6 +9,7 @@ import {
   output,
 } from '@angular/core';
 import { SubtasksStore } from '../../../../../application/subtasks.store';
+import { TaskResultsStore } from '../../../../../application/task-results.store';
 import { Task, TaskDraft } from '../../../../../domain/entities/task.model';
 import { CelebrationsStore } from '../../../../shared/animations/celebrations.store';
 import { launchConfetti } from '../../../../shared/animations/confetti';
@@ -82,6 +83,18 @@ export interface TaskDragStart {
             </span>
           </button>
         }
+
+        @if (resultCount()) {
+          <button
+            type="button"
+            class="task-card__results"
+            [attr.aria-label]="'Open results of ' + task().title"
+            (click)="detailRequested.emit()"
+          >
+            <app-icon name="history" [size]="11" />
+            <span>{{ resultCount() }} {{ resultCount() === 1 ? 'result' : 'results' }}</span>
+          </button>
+        }
       </div>
 
       <div class="task-card__tools">
@@ -129,10 +142,12 @@ export class TaskCardComponent {
   readonly moveStep = output<-1 | 1>();
 
   private readonly subtasks = inject(SubtasksStore);
+  private readonly taskResults = inject(TaskResultsStore);
   private readonly celebrations = inject(CelebrationsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly summary = computed(() => this.subtasks.summary(this.task().id));
+  protected readonly resultCount = computed(() => this.taskResults.count(this.task().id));
 
   /** Accessible name of the card (drag ghosts and drafts may lack a title). */
   protected readonly cardLabel = computed(() => this.task().title.trim() || 'Untitled task');

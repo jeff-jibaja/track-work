@@ -83,7 +83,7 @@ export class DesktopDatabase {
   }
 }
 
-export const SCHEMA_VERSION = '3';
+export const SCHEMA_VERSION = '4';
 
 /** SQL applied on top of schema v1 to reach v2 (project hierarchy). */
 export const SCHEMA_V2_MIGRATION = `
@@ -147,7 +147,7 @@ async function migrateSchema(db: DesktopDatabase): Promise<void> {
 
   const existing = await getMeta(db, 'schema_version');
   if (existing === null) {
-    // Fresh database: the DDL above already contains the full v3 shape.
+    // Fresh database: the DDL above already contains the full v4 shape.
     await setMeta(db, 'schema_version', SCHEMA_VERSION);
     return;
   }
@@ -208,6 +208,17 @@ CREATE TABLE IF NOT EXISTS subtasks (
   linked_note_ids TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS task_results (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_task_results_task
+  ON task_results(task_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS notes (
   id TEXT PRIMARY KEY,

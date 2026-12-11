@@ -15,6 +15,7 @@ import { ProjectRepository } from '../domain/ports/project.repository';
 import { NoteRepository } from '../domain/ports/note.repository';
 import { ProjectNote } from '../domain/entities/project-note.model';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
+import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { TaskRepository } from '../domain/ports/task-repository.port';
 import { WorkspacePreferences } from '../domain/ports/workspace-preferences.port';
 
@@ -141,6 +142,7 @@ describe('BoardStore – container roll-up', () => {
         { provide: TaskRepository, useValue: repository },
         { provide: ProjectRepository, useValue: new FakeProjectRepository([parent, child, grandchild]) },
         { provide: SubtaskRepository, useValue: new FakeSubtaskRepository([]) },
+        { provide: TaskResultRepository, useValue: { load: () => [], save: () => undefined } },
         { provide: ActivityRepository, useValue: new FakeActivityRepository() },
         { provide: AttachmentRepository, useValue: new FakeAttachmentRepository() },
         { provide: NoteRepository, useValue: new FakeNoteRepository() },
