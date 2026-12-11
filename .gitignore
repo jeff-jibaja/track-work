@@ -38,7 +38,10 @@ yarn-error.log
 testem.log
 /typings
 __screenshots__/
-
+/*.mp4
+/*.mov
+/*.avi
+/*.webm
 # System files
 .DS_Store
 Thumbs.db
