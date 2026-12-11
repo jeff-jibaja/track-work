@@ -16,6 +16,7 @@ import type {
   SyncConflictChoice,
   TaskPayload,
   WorkspaceBackupPayload,
+  WorkspaceScopePayload,
 } from './bridge-model';
 import { AgentRunnerService } from './agent-runner';
 import {
@@ -27,6 +28,7 @@ import {
   SCHEMA_VERSION,
   setMeta,
 } from './database';
+import { type McpServerHandle, startMcpServer } from './mcp-server';
 import { GoogleOAuthService, type TokenCipher } from './oauth';
 import { DriveSyncService } from './sync';
 
@@ -52,6 +54,8 @@ let dbPassword: string | null = null;
 let syncService: DriveSyncService | null = null;
 /** Lazy agent runner (HU-022): owns spawned CLI processes. */
 const agentRunner = new AgentRunnerService();
+/** MCP server for external agents (Claude Code, etc.); not fatal if it fails to bind. */
+let mcpServer: McpServerHandle | null = null;
 
 // Single instance keeps a single handle on the encrypted file.
 if (!app.requestSingleInstanceLock()) {
@@ -275,6 +279,26 @@ interface AiSettingsRow {
 }
 
 interface AttachmentRow extends Record<string, unknown> {}
+
+/**
+ * Tells every open window that rows changed outside the renderer, so the
+ * cached repositories re-read and the stores re-hydrate. Only external
+ * writers (MCP today) call this: a renderer's own save already updated its
+ * signals and broadcasting it would just echo back.
+ */
+function broadcastWorkspaceChanged(
+  scopes: readonly WorkspaceScopePayload[],
+  origin: 'mcp' | 'external',
+): void {
+  if (!scopes.length) {
+    return;
+  }
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('workspace:changed', { scopes, origin });
+    }
+  }
+}
 
 function registerIpcHandlers(): void {
   ipcMain.handle('tasks:load', async (): Promise<TaskPayload[]> => {
@@ -1143,6 +1167,26 @@ app
     registerIpcHandlers();
     createWindow();
 
+    startMcpServer({
+      getDb: requireDb,
+      getAppVersion: () => app.getVersion(),
+      notifyWorkspaceChanged: (scopes) => broadcastWorkspaceChanged(scopes, 'mcp'),
+      focusMainWindow: () => {
+        const window = BrowserWindow.getAllWindows()[0];
+        if (window) {
+          window.show();
+          window.focus();
+        }
+      },
+    })
+      .then((handle) => {
+        mcpServer = handle;
+        console.log(`[mcp] trackwork-mcp listening on http://127.0.0.1:${handle.port}/mcp`);
+      })
+      .catch((error: unknown) => {
+        console.error('[mcp] failed to start, continuing without it:', error);
+      });
+
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
         createWindow();
@@ -1165,5 +1209,6 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   agentRunner.killAll();
+  void mcpServer?.close();
   void db?.close();
 });

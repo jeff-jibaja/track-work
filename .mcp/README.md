@@ -1,0 +1,74 @@
+# TrackWork MCP Server
+
+MCP (Model Context Protocol) server for external control of the TrackWork app.
+It lets external agents (Claude Code and others) inspect and extend
+projects/tasks without an in-app agent.
+
+This is a **real, running server**, implemented in `electron/mcp-server.ts`
+with the official `@modelcontextprotocol/sdk`, using the Streamable HTTP
+transport. It starts automatically with the Electron main process (see
+`electron/main.ts`, right after the database opens) and is registered as a
+project-level MCP server in `.mcp.json` at the repo root, so it shows up in
+Claude Code's `/mcp` whenever this project is open.
+
+There is no separate manifest to keep in sync — tool/resource schemas live
+next to their implementation in `electron/mcp-server.ts` (Zod schemas), which
+is the single source of truth.
+
+## Endpoint
+
+```
+http://127.0.0.1:5177/mcp
+```
+
+Bound to `127.0.0.1` only, with DNS-rebinding/Host-header protection from the
+SDK's `createMcpExpressApp()`. Override the port with `TRACKWORK_MCP_PORT`.
+The server only starts while the TrackWork Electron app is running
+(`npm run electron:dev` or `npm run electron:start`) — if the app is closed,
+`/mcp` in Claude Code will show it as disconnected, which is expected.
+
+## Resources
+
+| URI | Description |
+|---|---|
+| `trackwork://projects` | All projects (id, title, description, dates, parentId, measurement). |
+| `trackwork://tasks` | All tasks across every project (id, projectId, title, note, status, points). |
+| `trackwork://ai-suggestions` | Whether an AI provider is configured + its model — never the API key. |
+| `trackwork://app-status` | `{ running, version }`. |
+
+## Tools
+
+| Tool | Status | Notes |
+|---|---|---|
+| `get-status` | Fully working | Real app + AI status from the open database. |
+| `create-task` | Fully working | Inserts a real row into `tasks`; returns an error (not a fake success) on an invalid `projectId`. |
+| `update-task` | Fully working | Edits `title`, `status` (`todo`/`progress`/`done`) and/or `points` of an existing task. |
+| `delete-task` | Fully working | Removes a task; its subtasks cascade in SQLite. |
+| `move-task` | Fully working | Reassigns a task to another project. |
+| `suggest-tasks` | Status-only | Reports whether AI is configured. Does not actually call an AI provider yet — that logic lives in the renderer (`project-ai-suggestions.store`) and isn't reachable from the main process. |
+| `open-ai-settings` | Partial | Focuses the TrackWork window. Does not yet open the AI Settings modal itself (no IPC wired for that). |
+
+## Live updates
+
+Every write tool broadcasts a `workspace:changed` invalidation to the open
+window; the renderer re-reads only the affected tables and re-hydrates the
+board (`WorkspaceSyncService`, ~60 ms debounce). An agent's `create-task`,
+`update-task` or `delete-task` shows up in the UI immediately — no restart.
+
+This matters beyond cosmetics: the renderer caches rows in memory, so without
+the invalidation its next save (`replaceAll`) would consider the agent-created
+rows "missing" and delete them.
+
+## Security
+
+- No auth (`localhost`-only by design, matching a trusted-dev-machine threat model).
+- AI provider credentials (`apiKey`, `baseUrl`) are **never** read by the MCP
+  server — only the active provider name and model are exposed.
+
+## Tested
+
+`electron/mcp-server.ts` was smoke-tested end-to-end against a disposable
+temp SQLite database (not real app data): MCP `initialize`, `tools/list`,
+`resources/list`, `resources/read`, and `tools/call` for both `get-status`
+and `create-task` (including the FK-violation error path) — all verified
+over real HTTP using the compiled module, not mocks.

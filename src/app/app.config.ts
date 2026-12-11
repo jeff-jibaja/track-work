@@ -13,6 +13,7 @@ import { BoardStore } from './application/board.store';
 import { NotesStore } from './application/notes.store';
 import { ProjectsStore } from './application/projects.store';
 import { SubtasksStore } from './application/subtasks.store';
+import { WorkspaceSyncService } from './application/workspace-sync.service';
 import { ActivityRepository } from './domain/ports/activity.repository';
 import { AiSettingsRepository } from './domain/ports/ai-settings.repository';
 import { AgentConfigRepository } from './domain/ports/agent-config.repository';
@@ -107,6 +108,7 @@ export const appConfig: ApplicationConfig = {
       const notesStore = inject(NotesStore);
       const boardStore = inject(BoardStore);
       const aiSettingsStore = inject(AiSettingsStore);
+      const workspaceSync = inject(WorkspaceSyncService);
       const migrationService = inject(DesktopMigrationService);
       // Sequential and projects-first: tasks/subtasks/notes/activity all carry
       // a project FK, and seeding writes must land in order (see IPC warmups).
@@ -139,6 +141,10 @@ export const appConfig: ApplicationConfig = {
       notesStore.hydrate();
       boardStore.hydrate();
       aiSettingsStore.hydrate();
+
+      // External writers (MCP tools) invalidate the cached rows; keep the
+      // window live instead of requiring a restart. Desktop only (no-op web).
+      workspaceSync.start();
     }),
   ],
 };

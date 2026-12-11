@@ -227,6 +227,21 @@ export interface AgentFilePayload {
   readonly data: Uint8Array;
 }
 
+// ---- External workspace changes (MCP) ------------------------------------
+
+/** Tables an external writer (MCP) may change while the window is open. */
+export type WorkspaceScopePayload = 'projects' | 'tasks' | 'subtasks' | 'notes' | 'activity';
+
+/**
+ * Invalidation notice: the SQLite rows behind these scopes changed outside the
+ * renderer (MCP tools), so the cached repositories must be re-read and the
+ * stores re-hydrated. `origin` keeps the renderer's own saves from echoing.
+ */
+export interface WorkspaceChangedPayload {
+  readonly scopes: readonly WorkspaceScopePayload[];
+  readonly origin: 'mcp' | 'external';
+}
+
 /** The surface `contextBridge.exposeInMainWorld('trackwork', …)` publishes. */
 export interface TrackworkBridge {
   readonly tasks: {
@@ -328,5 +343,13 @@ export interface TrackworkBridge {
       headers: Readonly<Record<string, string>>,
       timeoutMs: number,
     ): Promise<{ ok: boolean; status: number; bodyText: string }>;
+  };
+
+  /**
+   * Invalidation stream for rows changed outside the renderer (MCP tools).
+   * Returns the unsubscribe function, mirroring `agent.onOutput`.
+   */
+  readonly workspace: {
+    onChanged(handler: (payload: WorkspaceChangedPayload) => void): () => void;
   };
 }

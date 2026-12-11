@@ -25,6 +25,7 @@
     "@angular/platform-browser": "^22.2.0",
     "@angular/router": "^22.2.0",
     "@journeyapps/sqlcipher": "^6.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tiptap/core": "^2.27.3",
     "@tiptap/extension-link": "^2.27.3",
     "@tiptap/extension-table": "^2.27.3",
@@ -44,12 +45,14 @@
     "microdiff": "^1.6.0",
     "rxjs": "~7.8.0",
     "tiptap-markdown": "^0.8.10",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@angular/build": "^22.2.7",
     "@angular/cli": "^22.2.7",
     "@angular/compiler-cli": "^22.2.0",
+    "@types/express": "^5.0.6",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.6",
     "concurrently": "^10.0.7",

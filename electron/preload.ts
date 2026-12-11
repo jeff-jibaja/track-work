@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AgentOutputPayload, TrackworkBridge } from './bridge-model';
+import type { AgentOutputPayload, TrackworkBridge, WorkspaceChangedPayload } from './bridge-model';
 
 /**
  * Thin typed bridge: every method is a direct `ipcRenderer.invoke` with no
@@ -65,6 +65,20 @@ const bridge: TrackworkBridge = {
   request: {
     postJson: (url, body, headers, timeoutMs) =>
       ipcRenderer.invoke('request:postJson', url, body, headers, timeoutMs),
+  },
+  workspace: {
+    // External writes (MCP tools) invalidate the renderer's cached rows.
+    onChanged: (onChange) => {
+      const handler = (_event: unknown, payload: WorkspaceChangedPayload): void => {
+        if (payload && Array.isArray(payload.scopes)) {
+          onChange(payload);
+        }
+      };
+      ipcRenderer.on('workspace:changed', handler);
+      return () => {
+        ipcRenderer.removeListener('workspace:changed', handler);
+      };
+    },
   },
   agent: {
     detect: (cli) => ipcRenderer.invoke('agent:detect', cli),
