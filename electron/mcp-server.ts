@@ -23,7 +23,7 @@ import type { DesktopDatabase } from './database';
 import type { WorkspaceScopePayload } from './bridge-model';
 
 export const MCP_SERVER_NAME = 'trackwork-mcp';
-export const MCP_SERVER_VERSION = '0.2.0';
+export const MCP_SERVER_VERSION = '0.3.0';
 
 /**
  * Sent on `initialize`; clients surface it to the model as the server's
@@ -32,9 +32,10 @@ export const MCP_SERVER_VERSION = '0.2.0';
  */
 const MCP_INSTRUCTIONS = [
   'TrackWork is a local kanban. Projects contain tasks, and every task sits in one board column: todo, progress or done.',
-  'Read with the trackwork://projects and trackwork://tasks resources.',
-  'Write with create-task, update-task, delete-task and move-task.',
+  'Read with the trackwork://projects, trackwork://tasks and trackwork://task-results resources.',
+  'Write with create-task, update-task, delete-task, move-task, add-task-result and delete-task-result.',
   "To move a card between columns or mark work as completed, call update-task with status 'todo' | 'progress' | 'done'.",
+  'When you finish work on a task, call add-task-result with what you did, what you touched and the next step; list-task-results reads the history back.',
   'Writes reach the running app immediately (live invalidation), so never ask the user to move or complete cards by hand.',
 ].join(' ');
 export const DEFAULT_MCP_PORT = 5177;
@@ -82,6 +83,14 @@ interface AiSettingsRow {
   providers: string;
 }
 
+interface TaskResultRow {
+  id: string;
+  projectId: string;
+  taskId: string;
+  body: string;
+  createdAt: string;
+}
+
 interface AiStatus {
   readonly configured: boolean;
   readonly active: string | null;
@@ -107,6 +116,25 @@ async function loadTasks(db: DesktopDatabase, projectId?: string): Promise<TaskR
       : await db.all(`SELECT id, project_id AS projectId, title, note, status, points FROM tasks`)
   ) as unknown as TaskRow[];
   return rows.map((row) => ({ ...row, points: Number(row.points) }));
+}
+
+async function loadTaskResults(
+  db: DesktopDatabase,
+  taskId?: string,
+): Promise<TaskResultRow[]> {
+  const rows = (
+    taskId
+      ? await db.all(
+          `SELECT id, project_id AS projectId, task_id AS taskId, body, created_at AS createdAt
+           FROM task_results WHERE task_id = ? ORDER BY created_at DESC`,
+          taskId,
+        )
+      : await db.all(
+          `SELECT id, project_id AS projectId, task_id AS taskId, body, created_at AS createdAt
+           FROM task_results ORDER BY created_at DESC`,
+        )
+  ) as unknown as TaskResultRow[];
+  return rows.map((row) => ({ ...row, body: String(row.body) }));
 }
 
 /** Active provider + model only — `apiKey`/`baseUrl` never leave the process. */
@@ -157,6 +185,25 @@ function buildServer(ctx: McpServerContext): McpServer {
     async (uri) => ({
       contents: [
         { uri: uri.toString(), mimeType: 'application/json', text: JSON.stringify(await loadTasks(ctx.getDb())) },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    'task-results',
+    'trackwork://task-results',
+    {
+      title: 'TrackWork task results',
+      description: 'Append-only work log of every task, newest first',
+      mimeType: 'application/json',
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.toString(),
+          mimeType: 'application/json',
+          text: JSON.stringify(await loadTaskResults(ctx.getDb())),
+        },
       ],
     }),
   );
@@ -303,7 +350,9 @@ function buildServer(ctx: McpServerContext): McpServer {
           return jsonResult({ status: 'error', error: `Task not found: ${taskId}` }, true);
         }
         await ctx.getDb().run('DELETE FROM tasks WHERE id = ?', taskId);
-        ctx.notifyWorkspaceChanged(['tasks']);
+        // Results cascade in SQLite: refresh the log so the renderer cache
+        // does not keep orphan rows and rewrite them on its next save.
+        ctx.notifyWorkspaceChanged(['tasks', 'task-results']);
         return jsonResult({ status: 'ok', taskId });
       } catch (error) {
         return jsonResult(
@@ -339,8 +388,121 @@ function buildServer(ctx: McpServerContext): McpServer {
           projectId,
           taskId,
         );
-        ctx.notifyWorkspaceChanged(['tasks']);
+        // Results carry the project id for scoping: keep it in sync.
+        await ctx.getDb().run(
+          'UPDATE task_results SET project_id = ? WHERE task_id = ?',
+          projectId,
+          taskId,
+        );
+        ctx.notifyWorkspaceChanged(['tasks', 'task-results']);
         return jsonResult({ status: 'ok', taskId, projectId });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    'add-task-result',
+    {
+      title: 'Add task result',
+      description:
+        'Log what was actually done on a task: what changed, what was touched, what is pending. Results are append-only entries shown in the task detail.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID the result belongs to'),
+        body: z
+          .string()
+          .trim()
+          .min(1)
+          .max(2000)
+          .describe('What was done / touched (plain text, max 2000 chars)'),
+      },
+    },
+    async ({ taskId, body }) => {
+      try {
+        const task = (await ctx.getDb().get(
+          'SELECT id, project_id AS projectId FROM tasks WHERE id = ?',
+          taskId,
+        )) as { id: string; projectId: string } | undefined;
+        if (!task) {
+          return jsonResult({ status: 'error', error: `Task not found: ${taskId}` }, true);
+        }
+
+        const resultId = randomUUID();
+        const createdAt = new Date().toISOString();
+        await ctx.getDb().run(
+          `INSERT INTO task_results (id, project_id, task_id, body, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+          resultId,
+          task.projectId,
+          taskId,
+          body,
+          createdAt,
+        );
+        ctx.notifyWorkspaceChanged(['task-results']);
+        return jsonResult({ status: 'ok', resultId, taskId, createdAt });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    'list-task-results',
+    {
+      title: 'List task results',
+      description: 'Read the results logged on a task, newest first',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID whose results should be listed'),
+      },
+    },
+    async ({ taskId }) => {
+      try {
+        const task = await ctx.getDb().get('SELECT id FROM tasks WHERE id = ?', taskId);
+        if (!task) {
+          return jsonResult({ status: 'error', error: `Task not found: ${taskId}` }, true);
+        }
+        return jsonResult({
+          status: 'ok',
+          taskId,
+          results: await loadTaskResults(ctx.getDb(), taskId),
+        });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    'delete-task-result',
+    {
+      title: 'Delete task result',
+      description: 'Delete one result entry from a task',
+      inputSchema: {
+        resultId: z.string().min(1).describe('Result ID to delete'),
+      },
+    },
+    async ({ resultId }) => {
+      try {
+        const existing = await ctx.getDb().get(
+          'SELECT id FROM task_results WHERE id = ?',
+          resultId,
+        );
+        if (!existing) {
+          return jsonResult({ status: 'error', error: `Result not found: ${resultId}` }, true);
+        }
+        await ctx.getDb().run('DELETE FROM task_results WHERE id = ?', resultId);
+        ctx.notifyWorkspaceChanged(['task-results']);
+        return jsonResult({ status: 'ok', resultId });
       } catch (error) {
         return jsonResult(
           { status: 'error', error: error instanceof Error ? error.message : String(error) },

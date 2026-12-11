@@ -33,6 +33,7 @@ The server only starts while the TrackWork Electron app is running
 |---|---|
 | `trackwork://projects` | All projects (id, title, description, dates, parentId, measurement). |
 | `trackwork://tasks` | All tasks across every project (id, projectId, title, note, status, points). |
+| `trackwork://task-results` | Append-only work log of every task (id, projectId, taskId, body, createdAt), newest first. |
 | `trackwork://ai-suggestions` | Whether an AI provider is configured + its model — never the API key. |
 | `trackwork://app-status` | `{ running, version }`. |
 
@@ -44,7 +45,10 @@ The server only starts while the TrackWork Electron app is running
 | `create-task` | Fully working | Inserts a real row into `tasks`; returns an error (not a fake success) on an invalid `projectId`. |
 | `update-task` | Fully working | Edits `title`, `status` (`todo`/`progress`/`done`) and/or `points` of an existing task. |
 | `delete-task` | Fully working | Removes a task; its subtasks cascade in SQLite. |
-| `move-task` | Fully working | Reassigns a task to another project. |
+| `move-task` | Fully working | Reassigns a task to another project (and keeps its results' project reference in sync). |
+| `add-task-result` | Fully working | Appends a result entry (what was done / touched) to a task, max 2000 chars. |
+| `list-task-results` | Fully working | Reads the results of one task, newest first. |
+| `delete-task-result` | Fully working | Deletes one result entry. |
 | `suggest-tasks` | Status-only | Reports whether AI is configured. Does not actually call an AI provider yet — that logic lives in the renderer (`project-ai-suggestions.store`) and isn't reachable from the main process. |
 | `open-ai-settings` | Partial | Focuses the TrackWork window. Does not yet open the AI Settings modal itself (no IPC wired for that). |
 
@@ -53,7 +57,8 @@ The server only starts while the TrackWork Electron app is running
 Every write tool broadcasts a `workspace:changed` invalidation to the open
 window; the renderer re-reads only the affected tables and re-hydrates the
 board (`WorkspaceSyncService`, ~60 ms debounce). An agent's `create-task`,
-`update-task` or `delete-task` shows up in the UI immediately — no restart.
+`update-task`, `delete-task` or `add-task-result` shows up in the UI
+immediately — no restart.
 
 This matters beyond cosmetics: the renderer caches rows in memory, so without
 the invalidation its next save (`replaceAll`) would consider the agent-created
@@ -86,7 +91,8 @@ tool "does not exist" even though it does.
 
 The server also sends `instructions` on `initialize` telling the model that
 `update-task` with `status: "done"` completes a card, so it never asks the
-user to move cards by hand.
+user to move cards by hand, and that `add-task-result` records what it did so
+each card keeps a clear work history.
 
 ## Security
 
