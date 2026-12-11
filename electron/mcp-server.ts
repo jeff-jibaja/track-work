@@ -23,7 +23,20 @@ import type { DesktopDatabase } from './database';
 import type { WorkspaceScopePayload } from './bridge-model';
 
 export const MCP_SERVER_NAME = 'trackwork-mcp';
-export const MCP_SERVER_VERSION = '0.1.0';
+export const MCP_SERVER_VERSION = '0.2.0';
+
+/**
+ * Sent on `initialize`; clients surface it to the model as the server's
+ * usage notes. It exists because an agent once told the user to move cards
+ * by hand while `update-task` was already available.
+ */
+const MCP_INSTRUCTIONS = [
+  'TrackWork is a local kanban. Projects contain tasks, and every task sits in one board column: todo, progress or done.',
+  'Read with the trackwork://projects and trackwork://tasks resources.',
+  'Write with create-task, update-task, delete-task and move-task.',
+  "To move a card between columns or mark work as completed, call update-task with status 'todo' | 'progress' | 'done'.",
+  'Writes reach the running app immediately (live invalidation), so never ask the user to move or complete cards by hand.',
+].join(' ');
 export const DEFAULT_MCP_PORT = 5177;
 
 export interface McpServerContext {
@@ -121,7 +134,10 @@ function jsonResult(value: unknown, isError = false) {
 }
 
 function buildServer(ctx: McpServerContext): McpServer {
-  const server = new McpServer({ name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION });
+  const server = new McpServer(
+    { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
+    { instructions: MCP_INSTRUCTIONS },
+  );
 
   server.registerResource(
     'projects',
@@ -221,7 +237,8 @@ function buildServer(ctx: McpServerContext): McpServer {
     'update-task',
     {
       title: 'Update task',
-      description: 'Update the title, status or points of an existing task',
+      description:
+        "Move a card between columns or edit it: status 'todo' | 'progress' | 'done', plus optional title/points. Use status 'done' to mark work as completed.",
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID to update'),
         title: z.string().min(1).optional().describe('New task title'),

@@ -59,6 +59,24 @@ This matters beyond cosmetics: the renderer caches rows in memory, so without
 the invalidation its next save (`replaceAll`) would consider the agent-created
 rows "missing" and delete them.
 
+## Client setup
+
+The server lives inside the desktop app, so **the app must be running** for
+`/mcp` to connect. Register it once per client/scope:
+
+```bash
+claude mcp add --transport http --scope user trackwork http://127.0.0.1:5177/mcp
+```
+
+Agents load `tools/list` **when the session starts**. After updating the app
+(or this server), start a new agent session or reconnect the server in the
+client, otherwise the old tool list is still cached and the agent may claim a
+tool "does not exist" even though it does.
+
+The server also sends `instructions` on `initialize` telling the model that
+`update-task` with `status: "done"` completes a card, so it never asks the
+user to move cards by hand.
+
 ## Security
 
 - No auth (`localhost`-only by design, matching a trusted-dev-machine threat model).
