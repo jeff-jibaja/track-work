@@ -93,7 +93,7 @@ describe('buildProjectTaskMessages', () => {
     const last = messages[messages.length - 1];
 
     expect(last.role).toBe('user');
-    expect(last.content).toContain('Do not ask more questions');
+    expect(last.content).toContain('Has alcanzado el número máximo de rondas de aclaración');
   });
 
   it('does not add the force instruction before the cap', () => {

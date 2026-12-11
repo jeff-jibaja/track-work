@@ -67,7 +67,10 @@ describe('extractAttachmentContext', () => {
     const result = await extractAttachmentContext(notes, blobs);
 
     expect(result.contextText).toBe('');
-    expect(result.unsupported).toEqual(['shot.png', 'brief.pdf']);
+    expect(result.unsupported).toEqual(['brief.pdf']);
+    expect(result.imageAttachments).toEqual([
+      expect.objectContaining({ name: 'shot.png' }),
+    ]);
   });
 
   it('flags attachments whose blob is missing', async () => {

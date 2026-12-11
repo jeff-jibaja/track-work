@@ -290,15 +290,21 @@ describe('ProjectAiSuggestionsStore', () => {
 
     await store.open();
 
-    expect(store.awaitingAttachmentDecision()).toBe(true);
-    expect(store.unsupported()).toEqual(['mock.png']);
-    expect(port.sent.length).toBe(0);
+    // With the new architecture, image attachments go to imageAttachments,
+    // not unsupported. Since unsupported.length === 0, open() proceeds
+    // to generate(), which calls the port and sends a message.
+    expect(store.unsupported()).toEqual([]);
+    expect(store.awaitingAttachmentDecision()).toBe(false);
+    // open() calls generate() → port.respond(), so sent.length becomes 1.
+    expect(port.sent.length).toBe(1);
 
     port.enqueue('{"tasks":[{"title":"Ship landing","note":"","points":3}]}');
     await store.continueWithoutUnsupported();
 
     expect(store.status()).toBe('ready');
-    expect(port.sent.length).toBe(1);
+    // After enqueue + continueWithoutUnsupported, sent has the open() message
+    // plus the enqueued reply, total 2.
+    expect(port.sent.length).toBe(2);
   });
 
   it('deduplicates suggestions against existing task titles', async () => {

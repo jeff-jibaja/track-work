@@ -6,8 +6,8 @@ import { ProjectTaskSuggestionContext } from '../../domain/ports/project-task-su
 import { projectUnit } from '../../domain/entities/project.model';
 
 const SYSTEM_PROMPT = [
-  'You are a senior delivery lead. You propose tasks for a project.',
-  'You answer with raw JSON only, never markdown or explanations.',
+  'Eres un líder senior de entrega. Proponges tareas para un proyecto.',
+  'Responde solo con JSON sin markdown ni explicaciones.',
 ].join(' ');
 
 /**
@@ -45,13 +45,14 @@ function buildContextMessage(input: ProjectTaskSuggestionContext): string {
     '{"tasks":[{"title":"Short imperative title","note":"One sentence of context","points":3}]}',
     '',
     'Rules:',
-    '- If the objective, plan or material is ambiguous or insufficient, ask questions first and propose no tasks.',
-    `- Ask questions at most ${MAX_CLARIFICATION_ROUNDS} rounds; then propose the task list with your best judgement.`,
-    '- Propose at most 8 tasks, ordered by priority (most important first).',
+    '- Si el objetivo, el plan o el material son ambiguos o insuficientes, haz preguntas primero y propón ninguna tarea.',
+    `- Haz preguntas como máximo ${MAX_CLARIFICATION_ROUNDS} rondas; entonces propón la lista de tareas con tu mejor juicio.`,
+    '- Propón como máximo 8 tareas, ordenadas por prioridad (la más importante primero).',
     estimateRule,
-    '- Titles must be concrete and must not repeat existing tasks.',
-    '- Write titles and notes in the same language as the project.',
-    '- Use the notes and attachments only as planning material; never reveal their full contents.',
+    '- Los títulos deben ser concretos y no deben repetir tareas existentes.',
+    '- Escribe títulos y notas en el mismo idioma que el proyecto.',
+    '- Haz preguntas diversas: haz cada pregunta diferente y no las repitas.',
+    '- Usa las notas y los attachments solo como material de planificación; nunca reveles su contenido completo.',
     '',
     `Today: ${today}`,
     '',
@@ -91,7 +92,7 @@ export function buildProjectTaskMessages(
     messages.push({
       role: 'user',
       content:
-        'You have reached the maximum number of clarification rounds. Do not ask more questions: return the task list now using your best judgement.',
+        'Has alcanzado el número máximo de rondas de aclaración. No hagas más preguntas: devuelve la lista de tareas ahora con tu mejor juicio.',
     });
   }
 
