@@ -23,7 +23,7 @@ import type { DesktopDatabase } from './database';
 import type { WorkspaceScopePayload } from './bridge-model';
 
 export const MCP_SERVER_NAME = 'trackwork-mcp';
-export const MCP_SERVER_VERSION = '0.3.0';
+export const MCP_SERVER_VERSION = '0.4.0';
 
 /**
  * Sent on `initialize`; clients surface it to the model as the server's
@@ -35,6 +35,7 @@ const MCP_INSTRUCTIONS = [
   'Read with the trackwork://projects, trackwork://tasks and trackwork://task-results resources.',
   'Write with create-task, update-task, delete-task, move-task, add-task-result and delete-task-result.',
   "To move a card between columns or mark work as completed, call update-task with status 'todo' | 'progress' | 'done'.",
+  'A task detail (the note field) is Markdown: create-task and update-task accept it in note (headings, lists, checklists, tables, code and links).',
   'When you finish work on a task, call add-task-result with what you did, what you touched and the next step; list-task-results reads the history back.',
   'Writes reach the running app immediately (live invalidation), so never ask the user to move or complete cards by hand.',
 ].join(' ');
@@ -252,21 +253,27 @@ function buildServer(ctx: McpServerContext): McpServer {
     'create-task',
     {
       title: 'Create task',
-      description: 'Create a single task in a TrackWork project',
+      description:
+        'Create a single task in a TrackWork project. The optional note is the task detail, written in Markdown.',
       inputSchema: {
         projectId: z.string().min(1).describe('Project ID the task belongs to'),
         title: z.string().min(1).describe('Task title'),
+        note: z
+          .string()
+          .optional()
+          .describe('Task details as Markdown (headings, lists, checklists, tables, code, links)'),
         points: z.number().int().positive().optional().describe('Points (Fibonacci: 1,2,3,5,8,13); defaults to 1'),
       },
     },
-    async ({ projectId, title, points }) => {
+    async ({ projectId, title, note, points }) => {
       try {
         const id = randomUUID();
         await ctx.getDb().run(
-          `INSERT INTO tasks (id, project_id, title, note, status, points) VALUES (?, ?, ?, '', 'todo', ?)`,
+          `INSERT INTO tasks (id, project_id, title, note, status, points) VALUES (?, ?, ?, ?, 'todo', ?)`,
           id,
           projectId,
           title,
+          note ?? '',
           points ?? 1,
         );
         ctx.notifyWorkspaceChanged(['tasks']);
@@ -285,20 +292,28 @@ function buildServer(ctx: McpServerContext): McpServer {
     {
       title: 'Update task',
       description:
-        "Move a card between columns or edit it: status 'todo' | 'progress' | 'done', plus optional title/points. Use status 'done' to mark work as completed.",
+        "Move a card between columns or edit it: status 'todo' | 'progress' | 'done', plus optional title/points/note. The note is the task detail and uses Markdown. Use status 'done' to mark work as completed.",
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID to update'),
         title: z.string().min(1).optional().describe('New task title'),
+        note: z
+          .string()
+          .optional()
+          .describe('Task details as Markdown (headings, lists, checklists, tables, code, links)'),
         status: z.enum(['todo', 'progress', 'done']).optional().describe('New board column'),
         points: z.number().int().positive().optional().describe('New points/hours estimate'),
       },
     },
-    async ({ taskId, title, status, points }) => {
+    async ({ taskId, title, note, status, points }) => {
       const assignments: string[] = [];
       const values: unknown[] = [];
       if (title !== undefined) {
         assignments.push('title = ?');
         values.push(title);
+      }
+      if (note !== undefined) {
+        assignments.push('note = ?');
+        values.push(note);
       }
       if (status !== undefined) {
         assignments.push('status = ?');
@@ -310,7 +325,7 @@ function buildServer(ctx: McpServerContext): McpServer {
       }
       if (!assignments.length) {
         return jsonResult(
-          { status: 'error', error: 'Nothing to update: pass title, status and/or points.' },
+          { status: 'error', error: 'Nothing to update: pass title, note, status and/or points.' },
           true,
         );
       }

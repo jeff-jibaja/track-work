@@ -32,7 +32,7 @@ The server only starts while the TrackWork Electron app is running
 | URI | Description |
 |---|---|
 | `trackwork://projects` | All projects (id, title, description, dates, parentId, measurement). |
-| `trackwork://tasks` | All tasks across every project (id, projectId, title, note, status, points). |
+| `trackwork://tasks` | All tasks across every project (id, projectId, title, note, status, points). `note` is the task detail as Markdown. |
 | `trackwork://task-results` | Append-only work log of every task (id, projectId, taskId, body, createdAt), newest first. |
 | `trackwork://ai-suggestions` | Whether an AI provider is configured + its model — never the API key. |
 | `trackwork://app-status` | `{ running, version }`. |
@@ -42,8 +42,8 @@ The server only starts while the TrackWork Electron app is running
 | Tool | Status | Notes |
 |---|---|---|
 | `get-status` | Fully working | Real app + AI status from the open database. |
-| `create-task` | Fully working | Inserts a real row into `tasks`; returns an error (not a fake success) on an invalid `projectId`. |
-| `update-task` | Fully working | Edits `title`, `status` (`todo`/`progress`/`done`) and/or `points` of an existing task. |
+| `create-task` | Fully working | Inserts a real row into `tasks`; returns an error (not a fake success) on an invalid `projectId`. Accepts an optional Markdown `note` (task details). |
+| `update-task` | Fully working | Edits `title`, `note` (Markdown task details), `status` (`todo`/`progress`/`done`) and/or `points` of an existing task. |
 | `delete-task` | Fully working | Removes a task; its subtasks cascade in SQLite. |
 | `move-task` | Fully working | Reassigns a task to another project (and keeps its results' project reference in sync). |
 | `add-task-result` | Fully working | Appends a result entry (what was done / touched) to a task, max 2000 chars. |
@@ -91,7 +91,8 @@ tool "does not exist" even though it does.
 
 The server also sends `instructions` on `initialize` telling the model that
 `update-task` with `status: "done"` completes a card, so it never asks the
-user to move cards by hand, and that `add-task-result` records what it did so
+user to move cards by hand, that `create-task`/`update-task` accept the task
+detail as a Markdown `note`, and that `add-task-result` records what it did so
 each card keeps a clear work history.
 
 ## Security
