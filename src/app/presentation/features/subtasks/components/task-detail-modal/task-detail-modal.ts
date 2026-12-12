@@ -7,12 +7,17 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { AiSuggestionsStore } from '../../../../../application/ai-suggestions.store';
+import { BoardStore } from '../../../../../application/board.store';
 import { taskStatusLabel } from '../../../../../application/describe-changes';
 import { NotesStore } from '../../../../../application/notes.store';
 import { ProjectsStore } from '../../../../../application/projects.store';
 import { SubtasksStore } from '../../../../../application/subtasks.store';
 import { Project } from '../../../../../domain/entities/project.model';
+import { renderMarkdown } from '../../../../shared/rich-text/markdown-renderer';
+import { RichEditorComponent } from '../../../../shared/rich-text/rich-editor/rich-editor';
 import { unitLabel } from '../../../../shared/unit';
 import {
   Subtask,
@@ -57,6 +62,8 @@ import { SubtaskSuggestionsComponent } from '../subtask-suggestions/subtask-sugg
     IconComponent,
     PointsPipe,
     TimestampPipe,
+    ReactiveFormsModule,
+    RichEditorComponent,
     SubtaskFormComponent,
     SubtaskItemComponent,
     SubtaskSuggestionsComponent,
@@ -71,10 +78,57 @@ import { SubtaskSuggestionsComponent } from '../subtask-suggestions/subtask-sugg
         <header class="detail__meta">
           <span class="detail__status">{{ statusLabel() }}</span>
           <span class="detail__points">{{ task().points | points:unit() }}</span>
-          @if (task().note) {
-            <p class="detail__note">{{ task().note }}</p>
-          }
         </header>
+
+        <section class="detail__details" aria-label="Task details">
+          <div class="detail__details-head">
+            <h3 class="detail__details-title">Details</h3>
+            @if (!editingDetails()) {
+              <button
+                appButton
+                variant="ghost"
+                size="sm"
+                type="button"
+                (click)="startDetailsEdit()"
+              >
+                <app-icon name="edit" [size]="11" />
+                {{ task().note ? 'Edit details' : 'Add details' }}
+              </button>
+            }
+          </div>
+
+          @if (editingDetails()) {
+            <form class="detail__details-form" [formGroup]="detailsForm" (ngSubmit)="saveDetails()">
+              <app-rich-editor
+                formControlName="note"
+                label="Task details"
+                [showPreview]="true"
+                (filesPasted)="onDetailsPasted()"
+              />
+              @if (detailsHint()) {
+                <p class="detail__details-hint" role="status">{{ detailsHint() }}</p>
+              }
+              <div class="detail__details-actions">
+                <button
+                  appButton
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  (click)="cancelDetailsEdit()"
+                >
+                  Cancel
+                </button>
+                <button appButton variant="dark" size="sm" type="submit">Save details</button>
+              </div>
+            </form>
+          } @else if (task().note) {
+            <div class="detail__note markdown-body" [innerHTML]="noteHtml()"></div>
+          } @else {
+            <p class="detail__details-empty">
+              No details yet. Describe the task in Markdown: headings, checklists, links or code.
+            </p>
+          }
+        </section>
 
         <section class="detail__summary" aria-label="Subtask progress">
           <div class="detail__progress">
@@ -293,6 +347,8 @@ export class TaskDetailModalComponent {
   private readonly taskResultsStore = inject(TaskResultsStore);
   private readonly notes = inject(NotesStore);
   private readonly projectsStore = inject(ProjectsStore);
+  private readonly boardStore = inject(BoardStore);
+  private readonly sanitizer = inject(DomSanitizer);
   protected readonly ai = inject(AiSuggestionsStore);
   protected readonly agent = inject(AgentRunStore);
   private readonly clock = inject(Clock);
@@ -301,6 +357,19 @@ export class TaskDetailModalComponent {
   protected readonly editingId = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);
   protected readonly agentConfigOpen = signal(false);
+
+  /** Task details are Markdown; edited inline with the shared rich editor. */
+  protected readonly editingDetails = signal(false);
+  protected readonly detailsHint = signal<string | null>(null);
+  protected readonly detailsForm = inject(FormBuilder).nonNullable.group({
+    note: [''],
+  });
+
+  /** Rendered Markdown details, sanitized through the shared pipeline. */
+  protected readonly noteHtml = computed<SafeHtml>(() =>
+    // DOMPurify-sanitized inside renderMarkdown; bypassing Angular afterwards.
+    this.sanitizer.bypassSecurityTrustHtml(renderMarkdown(this.task().note)),
+  );
 
   /** Append-only results of the task, newest first. */
   protected readonly results = computed(() => this.taskResultsStore.forTask(this.task().id));
@@ -348,6 +417,35 @@ export class TaskDetailModalComponent {
 
   protected statusLabel(): string {
     return taskStatusLabel(this.task().status);
+  }
+
+  protected startDetailsEdit(): void {
+    this.detailsForm.setValue({ note: this.task().note });
+    this.detailsHint.set(null);
+    this.editingDetails.set(true);
+  }
+
+  protected cancelDetailsEdit(): void {
+    this.editingDetails.set(false);
+    this.detailsHint.set(null);
+  }
+
+  /** Saves the Markdown details; title and estimate stay untouched. */
+  protected saveDetails(): void {
+    const saved = this.boardStore.updateTask(this.task().id, {
+      title: this.task().title,
+      note: this.detailsForm.controls.note.value,
+      points: this.task().points,
+    });
+    if (saved) {
+      this.editingDetails.set(false);
+      this.detailsHint.set(null);
+    }
+  }
+
+  /** Tasks have no attachment store: screenshots belong to a project note. */
+  protected onDetailsPasted(): void {
+    this.detailsHint.set('Screenshots cannot be attached to tasks — add them from a project note.');
   }
 
   protected askAi(): void {

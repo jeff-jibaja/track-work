@@ -28,13 +28,57 @@
   font-variant-numeric: tabular-nums;
 }
 
+.detail__details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--tint) 10%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tint) 3%, transparent);
+}
+
+.detail__details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.detail__details-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.detail__details-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detail__details-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.detail__details-hint,
+.detail__details-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
 .detail__note {
-  flex-basis: 100%;
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--ink-2);
   font-size: 12.5px;
-  line-height: 1.5;
-  white-space: pre-wrap;
+  line-height: 1.55;
 }
 
 .detail__summary {
