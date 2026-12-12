@@ -7,24 +7,37 @@ import {
   input,
   OnInit,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Task, TaskDraft, DEFAULT_TASK_POINTS } from '../../../../../domain/entities/task.model';
-import { nonBlank } from '../../../../shared/forms/non-blank.validator';import { ButtonComponent } from '../../../../shared/ui/button/button';
+import { nonBlank } from '../../../../shared/forms/non-blank.validator';
+import { ButtonComponent } from '../../../../shared/ui/button/button';
 import { HourPickerComponent } from '../../../../shared/ui/hour-picker/hour-picker';
 import { PointPickerComponent } from '../../../../shared/ui/point-picker/point-picker';
+import { RichEditorComponent } from '../../../../shared/rich-text/rich-editor/rich-editor';
 
 /**
  * Inline editor for a task. Knows nothing about the board: it receives the task
  * and emits the edited draft (or a cancellation). HU-021: the estimate control
  * follows the project's unit — Fibonacci chips for points, a 0.5-step number
  * input for hours.
+ *
+ * The task details are Markdown (TipTap-backed rich editor with an optional
+ * live preview pane), serialized through the shared ControlValueAccessor so
+ * the stored value is always the Markdown source.
  */
 @Component({
   selector: 'app-task-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ButtonComponent, PointPickerComponent, HourPickerComponent],
+  imports: [
+    ReactiveFormsModule,
+    ButtonComponent,
+    PointPickerComponent,
+    HourPickerComponent,
+    RichEditorComponent,
+  ],
   styleUrl: './task-editor.css',
   host: {
     '[class.task-editor--accent]': 'accent()',
@@ -42,16 +55,29 @@ import { PointPickerComponent } from '../../../../shared/ui/point-picker/point-p
         spellcheck="false"
         (keydown.escape)="cancelled.emit()"
       />
-      <input
-        class="task-editor__field task-editor__note"
-        formControlName="note"
-        type="text"
-        placeholder="Add a note"
-        aria-label="Task note"
-        autocomplete="off"
-        spellcheck="false"
-        (keydown.escape)="cancelled.emit()"
-      />
+
+      <div class="task-editor__details">
+        <div class="task-editor__details-head">
+          <span class="task-editor__details-label">Details</span>
+          <button
+            type="button"
+            class="task-editor__preview-toggle"
+            [attr.aria-pressed]="preview()"
+            (click)="preview.set(!preview())"
+          >
+            {{ preview() ? 'Editing' : 'Preview' }}
+          </button>
+        </div>
+        <app-rich-editor
+          formControlName="note"
+          label="Task details"
+          [showPreview]="preview()"
+          (filesPasted)="onPastedFiles($event)"
+        />
+        @if (pasteHint()) {
+          <p class="task-editor__paste-hint" role="status">{{ pasteHint() }}</p>
+        }
+      </div>
 
       <div class="task-editor__points">
         <span class="task-editor__points-label">{{ unit() === 'h' ? 'Hours' : 'Points' }}</span>
@@ -82,6 +108,11 @@ export class TaskEditorComponent implements OnInit {
   readonly saved = output<TaskDraft>();
   readonly cancelled = output<void>();
 
+  /** Live split view of the details editor (Markdown source | rendered). */
+  protected readonly preview = signal(false);
+  /** Transient note when screenshots are pasted (tasks have no attachments). */
+  protected readonly pasteHint = signal<string | null>(null);
+
   protected readonly form = inject(FormBuilder).nonNullable.group({
     title: ['', [Validators.required, nonBlank]],
     note: [''],
@@ -105,6 +136,14 @@ export class TaskEditorComponent implements OnInit {
       note: this.task().note,
       points: this.task().points,
     });
+  }
+
+  /**
+   * Screenshots pasted into the details editor cannot be attached here (tasks
+   * have no attachment store); point the user at project notes instead.
+   */
+  protected onPastedFiles(_files: readonly File[]): void {
+    this.pasteHint.set('Screenshots cannot be attached to tasks — add them from a project note.');
   }
 
   protected submit(): void {
