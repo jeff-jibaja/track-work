@@ -8,12 +8,14 @@ import {
   input,
   output,
 } from '@angular/core';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { SubtasksStore } from '../../../../../application/subtasks.store';
 import { TaskResultsStore } from '../../../../../application/task-results.store';
 import { Task, TaskDraft } from '../../../../../domain/entities/task.model';
 import { CelebrationsStore } from '../../../../shared/animations/celebrations.store';
 import { launchConfetti } from '../../../../shared/animations/confetti';
 import { playPop } from '../../../../shared/animations/pop-sound';
+import { renderMarkdown } from '../../../../shared/rich-text/markdown-renderer';
 import { IconComponent } from '../../../../shared/ui/icon/icon';
 import { IconButtonComponent } from '../../../../shared/ui/icon-button/icon-button';
 import { PointsPipe } from '../../../../shared/pipes/points.pipe';
@@ -66,7 +68,7 @@ export interface TaskDragStart {
           </span>
         </div>
         @if (task().note) {
-          <p class="task-card__note">{{ task().note }}</p>
+          <div class="task-card__note markdown-body" [innerHTML]="noteHtml()"></div>
         }
 
         @if (summary().total) {
@@ -145,9 +147,16 @@ export class TaskCardComponent {
   private readonly taskResults = inject(TaskResultsStore);
   private readonly celebrations = inject(CelebrationsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly sanitizer = inject(DomSanitizer);
 
   protected readonly summary = computed(() => this.subtasks.summary(this.task().id));
   protected readonly resultCount = computed(() => this.taskResults.count(this.task().id));
+
+  /** Task details are Markdown; rendered through the shared sanitized pipeline. */
+  protected readonly noteHtml = computed<SafeHtml>(() =>
+    // DOMPurify-sanitized inside renderMarkdown; bypassing Angular afterwards.
+    this.sanitizer.bypassSecurityTrustHtml(renderMarkdown(this.task().note)),
+  );
 
   /** Accessible name of the card (drag ghosts and drafts may lack a title). */
   protected readonly cardLabel = computed(() => this.task().title.trim() || 'Untitled task');
