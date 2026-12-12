@@ -1,6 +1,7 @@
 :host {
   display: block;
   height: 100%;
+  min-height: 0;
 }
 
 .column {
@@ -44,18 +45,38 @@
 
 .column__body {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 12px;
-  min-height: 72px;
+  min-height: 0;
+  padding-right: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Keep cards from being clipped by the scroll container's focus outline. */
+.column__body > * {
+  flex: 0 0 auto;
 }
 
 .column > button {
+  flex: 0 0 auto;
   margin-top: 16px;
 }
 
 @media (max-width: 1000px) {
+  :host {
+    height: auto;
+  }
+
   .column {
+    height: auto;
     min-height: 0;
+  }
+
+  .column__body {
+    overflow: visible;
+    padding-right: 0;
   }
 }
