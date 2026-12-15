@@ -31,8 +31,9 @@ The server only starts while the TrackWork Electron app is running
 
 | URI | Description |
 |---|---|
-| `trackwork://projects` | All projects (id, title, description, dates, parentId, measurement). |
+| `trackwork://projects` | All projects (id, title, description, dates, parentId, measurement). `parentId` set means the project is a subproject. |
 | `trackwork://tasks` | All tasks across every project (id, projectId, title, note, status, points). `note` is the task detail as Markdown. |
+| `trackwork://subtasks` | All subtasks across every task (id, projectId, taskId, title, points, dates, category, status, position). |
 | `trackwork://task-results` | Append-only work log of every task (id, projectId, taskId, body, createdAt), newest first. |
 | `trackwork://ai-suggestions` | Whether an AI provider is configured + its model — never the API key. |
 | `trackwork://app-status` | `{ running, version }`. |
@@ -42,10 +43,16 @@ The server only starts while the TrackWork Electron app is running
 | Tool | Status | Notes |
 |---|---|---|
 | `get-status` | Fully working | Real app + AI status from the open database. |
+| `create-project` | Fully working | Inserts a project; with `parentId` it creates a subproject. Subprojects require both dates, an ordered window inside the parent, and a parent with no tasks of its own. |
+| `update-project` | Fully working | Edits `title`, `description` (Markdown), `startDate`, `endDate` (`null` = open ended) and/or `measurement`. Refuses to shrink a window outside its subprojects. |
+| `delete-project` | Fully working | Removes the project subtree deepest-first (subprojects, tasks, subtasks, results, notes, attachments, activity, alerts). Destructive. |
 | `create-task` | Fully working | Inserts a real row into `tasks`; returns an error (not a fake success) on an invalid `projectId`. Accepts an optional Markdown `note` (task details). |
 | `update-task` | Fully working | Edits `title`, `note` (Markdown task details), `status` (`todo`/`progress`/`done`) and/or `points` of an existing task. |
 | `delete-task` | Fully working | Removes a task; its subtasks cascade in SQLite. |
 | `move-task` | Fully working | Reassigns a task to another project (and keeps its results' project reference in sync). |
+| `create-subtask` | Fully working | Breaks a task into a subtask (category, status, points, optional dates). Positions append at the end. |
+| `update-subtask` | Fully working | Edits title, points, category, status, dates, position, or moves it to another task (`taskId`). |
+| `delete-subtask` | Fully working | Removes one subtask; its attachments cascade. |
 | `add-task-result` | Fully working | Appends a result entry (what was done / touched) to a task, max 2000 chars. |
 | `list-task-results` | Fully working | Reads the results of one task, newest first. |
 | `delete-task-result` | Fully working | Deletes one result entry. |
@@ -56,9 +63,9 @@ The server only starts while the TrackWork Electron app is running
 
 Every write tool broadcasts a `workspace:changed` invalidation to the open
 window; the renderer re-reads only the affected tables and re-hydrates the
-board (`WorkspaceSyncService`, ~60 ms debounce). An agent's `create-task`,
-`update-task`, `delete-task` or `add-task-result` shows up in the UI
-immediately — no restart.
+board (`WorkspaceSyncService`, ~60 ms debounce). An agent's `create-project`,
+`create-task`, `update-task`, `delete-task`, `create-subtask` or
+`add-task-result` shows up in the UI immediately — no restart.
 
 This matters beyond cosmetics: the renderer caches rows in memory, so without
 the invalidation its next save (`replaceAll`) would consider the agent-created
@@ -92,19 +99,24 @@ tool "does not exist" even though it does.
 The server also sends `instructions` on `initialize` telling the model that
 `update-task` with `status: "done"` completes a card, so it never asks the
 user to move cards by hand, that `create-task`/`update-task` accept the task
-detail as a Markdown `note`, and that `add-task-result` records what it did so
-each card keeps a clear work history.
+detail as a Markdown `note`, that projects and subtasks can be created (with
+the subproject window rules), and that `add-task-result` records what it did
+so each card keeps a clear work history.
 
 ## Security
 
 - No auth (`localhost`-only by design, matching a trusted-dev-machine threat model).
 - AI provider credentials (`apiKey`, `baseUrl`) are **never** read by the MCP
   server — only the active provider name and model are exposed.
+- Notes are deliberately **not** exposed as tools or resources: their bodies
+  are where users keep secrets, and an agent must not be able to read them.
 
 ## Tested
 
 `electron/mcp-server.ts` was smoke-tested end-to-end against a disposable
 temp SQLite database (not real app data): MCP `initialize`, `tools/list`,
-`resources/list`, `resources/read`, and `tools/call` for both `get-status`
-and `create-task` (including the FK-violation error path) — all verified
-over real HTTP using the compiled module, not mocks.
+`resources/list`, `resources/read`, and `tools/call` for `get-status`,
+project/subproject creation (including the missing-end-date, out-of-parent and
+parent-holds-tasks error paths), tasks, subtasks (including the half-dates
+error path), project window shrinking and subtree deletion — all verified
+over real HTTP using the compiled module under Electron's Node, not mocks.

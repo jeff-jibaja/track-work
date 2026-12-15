@@ -23,7 +23,7 @@ import type { DesktopDatabase } from './database';
 import type { WorkspaceScopePayload } from './bridge-model';
 
 export const MCP_SERVER_NAME = 'trackwork-mcp';
-export const MCP_SERVER_VERSION = '0.4.0';
+export const MCP_SERVER_VERSION = '0.5.0';
 
 /**
  * Sent on `initialize`; clients surface it to the model as the server's
@@ -32,11 +32,14 @@ export const MCP_SERVER_VERSION = '0.4.0';
  */
 const MCP_INSTRUCTIONS = [
   'TrackWork is a local kanban. Projects contain tasks, and every task sits in one board column: todo, progress or done.',
-  'Read with the trackwork://projects, trackwork://tasks and trackwork://task-results resources.',
-  'Write with create-task, update-task, delete-task, move-task, add-task-result and delete-task-result.',
+  'Projects can be nested: a project with parentId is a subproject, gets its own tasks, and must fit inside its parent window (start and end required).',
+  'Read with the trackwork://projects, trackwork://tasks, trackwork://subtasks and trackwork://task-results resources.',
+  'Write with create-project, update-project, delete-project, create-task, update-task, delete-task, move-task, create-subtask, update-subtask, delete-subtask, add-task-result and delete-task-result.',
   "To move a card between columns or mark work as completed, call update-task with status 'todo' | 'progress' | 'done'.",
-  'A task detail (the note field) is Markdown: create-task and update-task accept it in note (headings, lists, checklists, tables, code and links).',
+  'A project description and a task note are Markdown: headings, lists, checklists, tables, code and links.',
   'When you finish work on a task, call add-task-result with what you did, what you touched and the next step; list-task-results reads the history back.',
+  'Subproject rules are enforced: both dates are required, the end must be on or after the start, the window must fit inside the parent, and a project that still holds tasks cannot become a container (move its tasks to the new subproject first).',
+  'delete-project is destructive and cascades to everything inside it; confirm with the user before calling it.',
   'Writes reach the running app immediately (live invalidation), so never ask the user to move or complete cards by hand.',
 ].join(' ');
 export const DEFAULT_MCP_PORT = 5177;
@@ -92,6 +95,19 @@ interface TaskResultRow {
   createdAt: string;
 }
 
+interface SubtaskRow {
+  id: string;
+  projectId: string;
+  taskId: string;
+  title: string;
+  points: number;
+  startDate: string | null;
+  endDate: string | null;
+  category: string;
+  status: string;
+  position: number;
+}
+
 interface AiStatus {
   readonly configured: boolean;
   readonly active: string | null;
@@ -138,6 +154,28 @@ async function loadTaskResults(
   return rows.map((row) => ({ ...row, body: String(row.body) }));
 }
 
+async function loadSubtasks(db: DesktopDatabase, taskId?: string): Promise<SubtaskRow[]> {
+  const rows = (
+    taskId
+      ? await db.all(
+          `SELECT id, project_id AS projectId, task_id AS taskId, title, points,
+                  start_date AS startDate, end_date AS endDate, category, status, position
+           FROM subtasks WHERE task_id = ? ORDER BY position`,
+          taskId,
+        )
+      : await db.all(
+          `SELECT id, project_id AS projectId, task_id AS taskId, title, points,
+                  start_date AS startDate, end_date AS endDate, category, status, position
+           FROM subtasks ORDER BY project_id, task_id, position`,
+        )
+  ) as unknown as SubtaskRow[];
+  return rows.map((row) => ({
+    ...row,
+    points: Number(row.points),
+    position: Number(row.position),
+  }));
+}
+
 /** Active provider + model only — `apiKey`/`baseUrl` never leave the process. */
 async function loadAiStatus(db: DesktopDatabase): Promise<AiStatus> {
   const row = (await db.get('SELECT active, providers FROM ai_settings WHERE id = 1')) as
@@ -160,6 +198,100 @@ function jsonResult(value: unknown, isError = false) {
     content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
     ...(isError ? { isError: true } : {}),
   };
+}
+
+/**
+ * Dates are local `YYYY-MM-DD` days, exactly like the domain model in `src/`:
+ * routing them through UTC would shift a window by one day for half the world.
+ * Copied (not imported) because the Electron build has its own rootDir.
+ */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Subtask vocabularies mirrored from `src/app/domain/entities/subtask.model.ts`. */
+const SUBTASK_CATEGORIES = ['analysis', 'development', 'qa', 'implementation', 'design', 'ops'] as const;
+const SUBTASK_STATUSES = ['todo', 'in-progress', 'blocked', 'done'] as const;
+const DEFAULT_SUBTASK_CATEGORY = 'development';
+const DEFAULT_SUBTASK_STATUS = 'todo';
+
+function localToday(): string {
+  const now = new Date();
+  const month = `${now.getMonth() + 1}`.padStart(2, '0');
+  const day = `${now.getDate()}`.padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Window rules shared by create/update: valid days, ordered, and inside the
+ * parent when the project is a subproject.
+ */
+async function validateProjectWindow(
+  db: DesktopDatabase,
+  window: {
+    readonly parentId: string | null;
+    readonly startDate: string;
+    readonly endDate: string | null;
+  },
+): Promise<string | null> {
+  if (!ISO_DAY.test(window.startDate)) {
+    return 'Dates must use YYYY-MM-DD.';
+  }
+  if (window.endDate !== null && !ISO_DAY.test(window.endDate)) {
+    return 'Dates must use YYYY-MM-DD.';
+  }
+  if (window.endDate !== null && window.endDate < window.startDate) {
+    return 'The end date must be on or after the start date.';
+  }
+  if (!window.parentId) {
+    return null;
+  }
+
+  const parent = (await db.get(
+    'SELECT start_date AS startDate, end_date AS endDate FROM projects WHERE id = ?',
+    window.parentId,
+  )) as { readonly startDate: string; readonly endDate: string | null } | undefined;
+  if (!parent) {
+    return `Parent project not found: ${window.parentId}`;
+  }
+  if (window.endDate === null) {
+    return 'A subproject needs an end date.';
+  }
+  if (window.startDate < parent.startDate) {
+    return `The subproject starts before its parent (${parent.startDate}).`;
+  }
+  if (parent.endDate !== null && window.endDate > parent.endDate) {
+    return `The subproject ends after its parent (${parent.endDate}).`;
+  }
+  return null;
+}
+
+/** Whether a project still owns tasks (it cannot become a container then). */
+async function holdsTasks(db: DesktopDatabase, projectId: string): Promise<boolean> {
+  const row = (await db.get(
+    'SELECT count(*) AS total FROM tasks WHERE project_id = ?',
+    projectId,
+  )) as { readonly total: number | string } | undefined;
+  return Number(row?.total ?? 0) > 0;
+}
+
+/**
+ * Subtask dates are optional, but never half-set: a start without an end (or
+ * the other way round) would make the checklist bar meaningless, and an end
+ * before its start would render backwards.
+ */
+function validateSubtaskDates(startDate: string | null, endDate: string | null): string | null {
+  if (startDate !== null && !ISO_DAY.test(startDate)) {
+    return 'Dates must use YYYY-MM-DD.';
+  }
+  if (endDate !== null && !ISO_DAY.test(endDate)) {
+    return 'Dates must use YYYY-MM-DD.';
+  }
+  if ((startDate === null) !== (endDate === null)) {
+    return 'Pass both dates or neither: a subtask cannot have only one end of its range.';
+  }
+  if (startDate !== null && endDate !== null && endDate < startDate) {
+    return 'The end date must be on or after the start date.';
+  }
+  return null;
 }
 
 function buildServer(ctx: McpServerContext): McpServer {
@@ -204,6 +336,25 @@ function buildServer(ctx: McpServerContext): McpServer {
           uri: uri.toString(),
           mimeType: 'application/json',
           text: JSON.stringify(await loadTaskResults(ctx.getDb())),
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    'subtasks',
+    'trackwork://subtasks',
+    {
+      title: 'TrackWork subtasks',
+      description: 'All subtasks with their task, project, category and status',
+      mimeType: 'application/json',
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.toString(),
+          mimeType: 'application/json',
+          text: JSON.stringify(await loadSubtasks(ctx.getDb())),
         },
       ],
     }),
@@ -411,6 +562,499 @@ function buildServer(ctx: McpServerContext): McpServer {
         );
         ctx.notifyWorkspaceChanged(['tasks', 'task-results']);
         return jsonResult({ status: 'ok', taskId, projectId });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  // ---- projects --------------------------------------------------------
+
+  server.registerTool(
+    'create-project',
+    {
+      title: 'Create project',
+      description:
+        'Create a project, or a subproject when parentId is given. Subprojects are timeboxed: startDate and endDate are required, end must be on or after start, and the window must fit inside the parent. A project that still holds tasks cannot become a container, so its tasks must move to a subproject first.',
+      inputSchema: {
+        title: z.string().trim().min(1).describe('Project title'),
+        description: z
+          .string()
+          .optional()
+          .describe('Project description as Markdown (headings, lists, links)'),
+        startDate: z
+          .string()
+          .regex(ISO_DAY)
+          .optional()
+          .describe('YYYY-MM-DD start; defaults to today'),
+        endDate: z
+          .string()
+          .regex(ISO_DAY)
+          .optional()
+          .describe('YYYY-MM-DD end; required for a subproject, optional for a root project'),
+        parentId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Parent project ID: creates a subproject inside it'),
+        measurement: z
+          .enum(['points', 'hours'])
+          .optional()
+          .describe('How the project measures effort; defaults to points'),
+      },
+    },
+    async ({ title, description, startDate, endDate, parentId, measurement }) => {
+      try {
+        const db = ctx.getDb();
+        const start = startDate ?? localToday();
+        const end = endDate ?? null;
+        const problem = await validateProjectWindow(db, {
+          parentId: parentId ?? null,
+          startDate: start,
+          endDate: end,
+        });
+        if (problem) {
+          return jsonResult({ status: 'error', error: problem }, true);
+        }
+        if (parentId && (await holdsTasks(db, parentId))) {
+          return jsonResult(
+            {
+              status: 'error',
+              error: `Project ${parentId} still holds tasks: a subproject would turn it into a container. Move those tasks to the new subproject first.`,
+            },
+            true,
+          );
+        }
+
+        const id = randomUUID();
+        await db.run(
+          `INSERT INTO projects (id, title, description, start_date, end_date, parent_id, measurement, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          id,
+          title,
+          description ?? '',
+          start,
+          end,
+          parentId ?? null,
+          measurement ?? 'points',
+          new Date().toISOString(),
+        );
+        ctx.notifyWorkspaceChanged(['projects']);
+        return jsonResult({ status: 'ok', projectId: id, parentId: parentId ?? null });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    'update-project',
+    {
+      title: 'Update project',
+      description:
+        'Edit a project: title, description (Markdown), dates or measurement. Pass endDate: null to make it open ended. Subproject windows must stay inside their parent, and a project with subprojects cannot shrink outside them.',
+      inputSchema: {
+        projectId: z.string().min(1).describe('Project ID to update'),
+        title: z.string().trim().min(1).optional().describe('New title'),
+        description: z.string().optional().describe('New description as Markdown'),
+        startDate: z.string().regex(ISO_DAY).optional().describe('YYYY-MM-DD start'),
+        endDate: z
+          .string()
+          .regex(ISO_DAY)
+          .nullable()
+          .optional()
+          .describe('YYYY-MM-DD end, or null for open ended'),
+        measurement: z
+          .enum(['points', 'hours'])
+          .optional()
+          .describe('How the project measures effort'),
+      },
+    },
+    async ({ projectId, title, description, startDate, endDate, measurement }) => {
+      try {
+        const db = ctx.getDb();
+        const current = (await db.get(
+          `SELECT id, parent_id AS parentId, start_date AS startDate, end_date AS endDate
+           FROM projects WHERE id = ?`,
+          projectId,
+        )) as
+          | {
+              readonly parentId: string | null;
+              readonly startDate: string;
+              readonly endDate: string | null;
+            }
+          | undefined;
+        if (!current) {
+          return jsonResult({ status: 'error', error: `Project not found: ${projectId}` }, true);
+        }
+
+        const nextStart = startDate ?? current.startDate;
+        const nextEnd = endDate === undefined ? current.endDate : endDate;
+        const problem = await validateProjectWindow(db, {
+          parentId: current.parentId,
+          startDate: nextStart,
+          endDate: nextEnd,
+        });
+        if (problem) {
+          return jsonResult({ status: 'error', error: problem }, true);
+        }
+
+        // Shrinking the window must not orphan the subtree's timeboxes.
+        const children = (await db.all(
+          `SELECT id, title, start_date AS startDate, end_date AS endDate
+           FROM projects WHERE parent_id = ?`,
+          projectId,
+        )) as unknown as readonly {
+          readonly id: string;
+          readonly title: string;
+          readonly startDate: string;
+          readonly endDate: string | null;
+        }[];
+        for (const child of children) {
+          const outsideStart = nextStart > child.startDate;
+          const outsideEnd =
+            child.endDate !== null && nextEnd !== null && nextEnd < child.endDate;
+          if (outsideStart || outsideEnd) {
+            return jsonResult(
+              {
+                status: 'error',
+                error: `The new window would leave subproject "${child.title}" (${child.startDate} → ${child.endDate ?? 'open'}) outside it.`,
+              },
+              true,
+            );
+          }
+        }
+
+        const assignments: string[] = [];
+        const values: unknown[] = [];
+        if (title !== undefined) {
+          assignments.push('title = ?');
+          values.push(title);
+        }
+        if (description !== undefined) {
+          assignments.push('description = ?');
+          values.push(description);
+        }
+        if (startDate !== undefined) {
+          assignments.push('start_date = ?');
+          values.push(nextStart);
+        }
+        if (endDate !== undefined) {
+          assignments.push('end_date = ?');
+          values.push(nextEnd);
+        }
+        if (measurement !== undefined) {
+          assignments.push('measurement = ?');
+          values.push(measurement);
+        }
+        if (!assignments.length) {
+          return jsonResult(
+            {
+              status: 'error',
+              error: 'Nothing to update: pass title, description, startDate, endDate and/or measurement.',
+            },
+            true,
+          );
+        }
+
+        await db.run(
+          `UPDATE projects SET ${assignments.join(', ')} WHERE id = ?`,
+          ...values,
+          projectId,
+        );
+        ctx.notifyWorkspaceChanged(['projects']);
+        return jsonResult({ status: 'ok', projectId });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    'delete-project',
+    {
+      title: 'Delete project',
+      description:
+        'Delete a project with everything inside it: subprojects, tasks, subtasks, task results, notes, attachments, activity and alerts. Destructive and not recoverable from the app; confirm with the user first.',
+      inputSchema: { projectId: z.string().min(1).describe('Project ID to delete') },
+    },
+    async ({ projectId }) => {
+      try {
+        const db = ctx.getDb();
+        const existing = await db.get('SELECT id FROM projects WHERE id = ?', projectId);
+        if (!existing) {
+          return jsonResult({ status: 'error', error: `Project not found: ${projectId}` }, true);
+        }
+
+        // `parent_id` has no ON DELETE CASCADE (a project can be moved out of
+        // its parent), so the subtree is removed deepest-first by hand. The
+        // rest of the tables cascade from `projects`.
+        const doomed = (await db.all(
+          `WITH RECURSIVE subtree(id, depth) AS (
+             SELECT id, 0 FROM projects WHERE id = ?
+             UNION ALL
+             SELECT child.id, subtree.depth + 1
+             FROM projects child JOIN subtree ON child.parent_id = subtree.id
+           )
+           SELECT id FROM subtree ORDER BY depth DESC`,
+          projectId,
+        )) as unknown as readonly { readonly id: string }[];
+
+        await db.transaction(async () => {
+          // note_attachments has no FK on purpose, so its blobs must go first.
+          for (const row of doomed) {
+            await db.run(
+              'DELETE FROM note_attachments WHERE note_id IN (SELECT id FROM notes WHERE project_id = ?)',
+              row.id,
+            );
+          }
+          for (const row of doomed) {
+            await db.run('DELETE FROM projects WHERE id = ?', row.id);
+          }
+        });
+
+        // The cascade empties every child table: refresh all of them.
+        ctx.notifyWorkspaceChanged([
+          'projects',
+          'tasks',
+          'subtasks',
+          'task-results',
+          'notes',
+          'activity',
+          'alerts',
+        ]);
+        return jsonResult({ status: 'ok', projectId, deleted: doomed.length });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  // ---- subtasks --------------------------------------------------------
+
+  server.registerTool(
+    'create-subtask',
+    {
+      title: 'Create subtask',
+      description:
+        'Break a task into a subtask. The subtask inherits the task project. Positions are appended, so the checklist keeps its order.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID the subtask belongs to'),
+        title: z.string().trim().min(1).describe('Subtask title'),
+        points: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('Effort in the project unit (points or hours); defaults to 1'),
+        category: z
+          .enum(SUBTASK_CATEGORIES)
+          .optional()
+          .describe(`Work category; defaults to ${DEFAULT_SUBTASK_CATEGORY}`),
+        status: z
+          .enum(SUBTASK_STATUSES)
+          .optional()
+          .describe(`Subtask status; defaults to ${DEFAULT_SUBTASK_STATUS}`),
+        startDate: z.string().regex(ISO_DAY).optional().describe('YYYY-MM-DD start'),
+        endDate: z.string().regex(ISO_DAY).optional().describe('YYYY-MM-DD end'),
+      },
+    },
+    async ({ taskId, title, points, category, status, startDate, endDate }) => {
+      try {
+        const db = ctx.getDb();
+        const task = (await db.get('SELECT id, project_id AS projectId FROM tasks WHERE id = ?', taskId)) as
+          | { readonly projectId: string }
+          | undefined;
+        if (!task) {
+          return jsonResult({ status: 'error', error: `Task not found: ${taskId}` }, true);
+        }
+        const dateProblem = validateSubtaskDates(startDate ?? null, endDate ?? null);
+        if (dateProblem) {
+          return jsonResult({ status: 'error', error: dateProblem }, true);
+        }
+
+        const next = (await db.get(
+          'SELECT coalesce(max(position), -1) + 1 AS position FROM subtasks WHERE task_id = ?',
+          taskId,
+        )) as { readonly position: number | string };
+
+        const id = randomUUID();
+        await db.run(
+          `INSERT INTO subtasks (id, project_id, task_id, title, points, start_date, end_date,
+             category, status, position, attachments, linked_note_ids, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', ?)`,
+          id,
+          task.projectId,
+          taskId,
+          title,
+          points ?? 1,
+          startDate ?? null,
+          endDate ?? null,
+          category ?? DEFAULT_SUBTASK_CATEGORY,
+          status ?? DEFAULT_SUBTASK_STATUS,
+          Number(next.position),
+          new Date().toISOString(),
+        );
+        ctx.notifyWorkspaceChanged(['subtasks']);
+        return jsonResult({ status: 'ok', subtaskId: id, taskId });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    'update-subtask',
+    {
+      title: 'Update subtask',
+      description:
+        "Edit a subtask: title, points, category, status ('todo' | 'in-progress' | 'blocked' | 'done'), dates, position, or taskId to move it to another task.",
+      inputSchema: {
+        subtaskId: z.string().min(1).describe('Subtask ID to update'),
+        title: z.string().trim().min(1).optional().describe('New title'),
+        points: z.number().int().positive().optional().describe('New effort estimate'),
+        category: z.enum(SUBTASK_CATEGORIES).optional().describe('New work category'),
+        status: z.enum(SUBTASK_STATUSES).optional().describe('New status'),
+        startDate: z
+          .string()
+          .regex(ISO_DAY)
+          .nullable()
+          .optional()
+          .describe('YYYY-MM-DD start, or null to clear both dates'),
+        endDate: z.string().regex(ISO_DAY).nullable().optional().describe('YYYY-MM-DD end'),
+        position: z.number().int().min(0).optional().describe('Order inside the task'),
+        taskId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Move the subtask to this task (its project follows)'),
+      },
+    },
+    async ({ subtaskId, title, points, category, status, startDate, endDate, position, taskId }) => {
+      try {
+        const db = ctx.getDb();
+        const current = (await db.get(
+          `SELECT id, project_id AS projectId, task_id AS taskId,
+                  start_date AS startDate, end_date AS endDate
+           FROM subtasks WHERE id = ?`,
+          subtaskId,
+        )) as
+          | {
+              readonly projectId: string;
+              readonly taskId: string;
+              readonly startDate: string | null;
+              readonly endDate: string | null;
+            }
+          | undefined;
+        if (!current) {
+          return jsonResult({ status: 'error', error: `Subtask not found: ${subtaskId}` }, true);
+        }
+
+        const nextStart = startDate === undefined ? current.startDate : startDate;
+        const nextEnd = endDate === undefined ? current.endDate : endDate;
+        const dateProblem = validateSubtaskDates(nextStart, nextEnd);
+        if (dateProblem) {
+          return jsonResult({ status: 'error', error: dateProblem }, true);
+        }
+
+        const assignments: string[] = [];
+        const values: unknown[] = [];
+        if (title !== undefined) {
+          assignments.push('title = ?');
+          values.push(title);
+        }
+        if (points !== undefined) {
+          assignments.push('points = ?');
+          values.push(points);
+        }
+        if (category !== undefined) {
+          assignments.push('category = ?');
+          values.push(category);
+        }
+        if (status !== undefined) {
+          assignments.push('status = ?');
+          values.push(status);
+        }
+        if (startDate !== undefined) {
+          assignments.push('start_date = ?');
+          values.push(nextStart);
+        }
+        if (endDate !== undefined) {
+          assignments.push('end_date = ?');
+          values.push(nextEnd);
+        }
+        if (position !== undefined) {
+          assignments.push('position = ?');
+          values.push(position);
+        }
+        if (taskId !== undefined && taskId !== current.taskId) {
+          const target = (await db.get(
+            'SELECT id, project_id AS projectId FROM tasks WHERE id = ?',
+            taskId,
+          )) as { readonly projectId: string } | undefined;
+          if (!target) {
+            return jsonResult({ status: 'error', error: `Task not found: ${taskId}` }, true);
+          }
+          assignments.push('task_id = ?', 'project_id = ?');
+          values.push(taskId, target.projectId);
+        }
+        if (!assignments.length) {
+          return jsonResult(
+            {
+              status: 'error',
+              error: 'Nothing to update: pass title, points, category, status, dates, position and/or taskId.',
+            },
+            true,
+          );
+        }
+
+        await db.run(
+          `UPDATE subtasks SET ${assignments.join(', ')} WHERE id = ?`,
+          ...values,
+          subtaskId,
+        );
+        ctx.notifyWorkspaceChanged(['subtasks']);
+        return jsonResult({ status: 'ok', subtaskId });
+      } catch (error) {
+        return jsonResult(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+          true,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    'delete-subtask',
+    {
+      title: 'Delete subtask',
+      description: 'Delete one subtask. Its attachments cascade in SQLite.',
+      inputSchema: { subtaskId: z.string().min(1).describe('Subtask ID to delete') },
+    },
+    async ({ subtaskId }) => {
+      try {
+        const existing = await ctx.getDb().get('SELECT id FROM subtasks WHERE id = ?', subtaskId);
+        if (!existing) {
+          return jsonResult({ status: 'error', error: `Subtask not found: ${subtaskId}` }, true);
+        }
+        await ctx.getDb().run('DELETE FROM subtasks WHERE id = ?', subtaskId);
+        ctx.notifyWorkspaceChanged(['subtasks']);
+        return jsonResult({ status: 'ok', subtaskId });
       } catch (error) {
         return jsonResult(
           { status: 'error', error: error instanceof Error ? error.message : String(error) },
