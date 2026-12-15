@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { IpcAgentConfigRepository } from './ipc-agent-config.repository';
 
 /** Structural mirror of the bridge's agent-config surface. */
@@ -32,6 +33,13 @@ describe('IpcAgentConfigRepository', () => {
     Object.defineProperty(window, 'trackwork', { value: bridge, configurable: true });
     TestBed.configureTestingModule({});
     repository = TestBed.inject(IpcAgentConfigRepository);
+  });
+
+  // A partial bridge on the shared `window` would make every later spec think
+  // it runs inside Electron.
+  afterEach(() => {
+    delete (window as { trackwork?: unknown }).trackwork;
+    TestBed.resetTestingModule();
   });
 
   it('round-trips a config through the bridge', async () => {

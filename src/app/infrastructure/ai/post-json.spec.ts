@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   parseJsonResult,
   PostJsonResult,
@@ -15,6 +15,11 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 describe('postJson (web fallback path, no desktop bridge)', () => {
+  beforeEach(() => {
+    // Other specs may leave a partial bridge behind; this block tests the web.
+    delete (window as { trackwork?: unknown }).trackwork;
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
