@@ -112,6 +112,14 @@ export const ALERT_STATE_ORDER: Readonly<Record<AlertState, number>> = {
   pending: 3,
 };
 
+/** Labels shown in the modal groups and the header badge title. */
+export const ALERT_STATE_LABELS: Readonly<Record<AlertState, string>> = {
+  pending: 'Pending',
+  'on-track': 'On track',
+  'due-soon': 'Due soon',
+  overdue: 'Overdue',
+};
+
 export function isValidAlertDraft(draft: AlertDraft): boolean {
   return (
     draft.title.trim().length > 0 &&
@@ -182,6 +190,40 @@ export function lastSlotOf(time: string): string | null {
 /** Local stamp of a slot, comparable as a string: `YYYY-MM-DDTHH:mm`. */
 export function slotStamp(today: string, slot: string): string {
   return `${today}T${slot}`;
+}
+
+/** Whole days from `from` to `to`; negative when `to` is in the past. */
+export function daysBetween(from: string, to: string): number {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  return Math.round((end - start) / 86_400_000);
+}
+
+/** Human label of a warning window, shared by the UI and the activity log. */
+export function remindDaysLabel(days: number): string {
+  const value = toRemindDays(days);
+  if (value === 0) {
+    return 'Same day';
+  }
+  if (value === 7) {
+    return '1 week before';
+  }
+  return value === 1 ? '1 day before' : `${value} days before`;
+}
+
+/** Short status of the alert for lists and notification bodies. */
+export function alertDeadlineLabel(alert: ProjectAlert, today: string): string {
+  const remaining = daysBetween(today, alert.endDate);
+  if (remaining === 0) {
+    return 'Ends today';
+  }
+  if (remaining === 1) {
+    return 'Ends tomorrow';
+  }
+  if (remaining > 0) {
+    return `Ends in ${remaining} days`;
+  }
+  return remaining === -1 ? 'Overdue since yesterday' : `Overdue by ${-remaining} days`;
 }
 
 /**

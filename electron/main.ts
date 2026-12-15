@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage } from 'electron';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -7,6 +7,9 @@ import type {
   AgentConfigPayload,
   AgentRunRequestPayload,
   AiSettingsPayload,
+  AlertFocusPayload,
+  AlertNotificationPayload,
+  AlertPayload,
   AttachmentBinaryPayload,
   BackupImportResult,
   NotePayload,
@@ -281,6 +284,81 @@ interface AiSettingsRow {
 
 interface AttachmentRow extends Record<string, unknown> {}
 
+interface AlertRow extends Record<string, unknown> {}
+
+/**
+ * Native notifications are garbage collected unless a reference is kept, and
+ * the `click` handler is attached to the instance: keep them alive until the
+ * platform closes them.
+ */
+const liveNotifications = new Set<Notification>();
+
+/** One minute is enough: reminders are scheduled in whole clock slots. */
+const ALERT_TICK_MS = 60_000;
+
+/** Brings the window forward and asks it to open a given alert. */
+function focusAlert(focus: AlertFocusPayload): void {
+  const existing = BrowserWindow.getAllWindows()[0];
+  if (!existing || existing.isDestroyed()) {
+    // macOS keeps the process alive with no window: rebuild it, then reveal.
+    createWindow();
+    const created = BrowserWindow.getAllWindows()[0];
+    created?.webContents.once('did-finish-load', () => {
+      created.webContents.send('alerts:open', focus);
+    });
+    return;
+  }
+
+  if (existing.isMinimized()) {
+    existing.restore();
+  }
+  existing.show();
+  existing.focus();
+  existing.webContents.send('alerts:open', focus);
+}
+
+/**
+ * Shows one reminder. The renderer decides *what* and *when* (the rules live
+ * in the domain model); the main process only renders the platform banner.
+ */
+function showAlertNotification(notification: AlertNotificationPayload): void {
+  if (!Notification.isSupported()) {
+    return;
+  }
+
+  const native = new Notification({
+    title: notification.title,
+    body: notification.body,
+  });
+
+  liveNotifications.add(native);
+  native.on('click', () => {
+    focusAlert({ projectId: notification.projectId, alertId: notification.alertId });
+  });
+  native.on('close', () => liveNotifications.delete(native));
+  native.show();
+}
+
+/**
+ * Heartbeat for the reminder scheduler. A minimized or occluded window has its
+ * timers throttled by Chromium, so the wake-up comes from here. Firing on
+ * start and after the machine resumes covers sleep and cold starts.
+ */
+function startAlertTicker(): void {
+  const tick = (): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('alerts:tick');
+      }
+    }
+  };
+
+  tick();
+  const timer = setInterval(tick, ALERT_TICK_MS);
+  timer.unref();
+  powerMonitor.on('resume', tick);
+}
+
 /**
  * Tells every open window that rows changed outside the renderer, so the
  * cached repositories re-read and the stores re-hydrate. Only external
@@ -538,6 +616,66 @@ function registerIpcHandlers(): void {
     );
     await pruneOrphanAttachments(d);
   });
+
+  ipcMain.handle('alerts:load', async (): Promise<AlertPayload[]> => {
+    const rows = (await requireDb().all(
+      `SELECT id, project_id AS projectId, title, note, start_date AS startDate,
+              end_date AS endDate, remind_days_before AS remindDaysBefore, muted,
+              snoozed_until AS snoozedUntil, last_notified_slot AS lastNotifiedSlot,
+              created_at AS createdAt
+       FROM project_alerts`,
+    )) as unknown as AlertRow[];
+
+    return rows.map((row) => ({
+      id: String(row['id']),
+      projectId: String(row['projectId']),
+      title: String(row['title']),
+      note: String(row['note']),
+      startDate: String(row['startDate']),
+      endDate: String(row['endDate']),
+      remindDaysBefore: Number(row['remindDaysBefore']),
+      muted: Number(row['muted']) === 1,
+      snoozedUntil:
+        typeof row['snoozedUntil'] === 'string' ? row['snoozedUntil'] : null,
+      lastNotifiedSlot:
+        typeof row['lastNotifiedSlot'] === 'string' ? row['lastNotifiedSlot'] : null,
+      createdAt: String(row['createdAt']),
+    }));
+  });
+
+  ipcMain.handle('alerts:save', async (_event, alerts: readonly AlertPayload[]): Promise<void> => {
+    const d = requireDb();
+    await replaceAll(d, 'project_alerts', alerts, (alert) =>
+      d.run(
+        `INSERT INTO project_alerts (id, project_id, title, note, start_date, end_date,
+           remind_days_before, muted, snoozed_until, last_notified_slot, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id,
+         title = excluded.title, note = excluded.note, start_date = excluded.start_date,
+         end_date = excluded.end_date, remind_days_before = excluded.remind_days_before,
+         muted = excluded.muted, snoozed_until = excluded.snoozed_until,
+         last_notified_slot = excluded.last_notified_slot, created_at = excluded.created_at`,
+        alert.id,
+        alert.projectId,
+        alert.title,
+        alert.note,
+        alert.startDate,
+        alert.endDate,
+        alert.remindDaysBefore,
+        alert.muted ? 1 : 0,
+        alert.snoozedUntil,
+        alert.lastNotifiedSlot,
+        alert.createdAt,
+      ),
+    );
+  });
+
+  ipcMain.handle(
+    'alerts:notify',
+    async (_event, notification: AlertNotificationPayload): Promise<void> => {
+      showAlertNotification(notification);
+    },
+  );
 
   ipcMain.handle('activity:load', async (): Promise<ActivityEntryPayload[]> => {
     const rows = (await requireDb().all(
@@ -927,6 +1065,7 @@ function registerIpcHandlers(): void {
           taskResults: backup.taskResults?.length ?? 0,
           subtasks: backup.subtasks.length,
           notes: backup.notes.length,
+          alerts: backup.alerts?.length ?? 0,
         };
 
         await d.transaction(async () => {
@@ -1009,6 +1148,25 @@ function registerIpcHandlers(): void {
               note.attachment?.mimeType ?? null,
               note.attachment?.size ?? null,
               note.createdAt,
+            );
+          }
+
+          for (const alert of backup.alerts ?? []) {
+            await d.run(
+              `INSERT INTO project_alerts (id, project_id, title, note, start_date, end_date,
+                 remind_days_before, muted, snoozed_until, last_notified_slot, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              alert.id,
+              alert.projectId,
+              alert.title,
+              alert.note,
+              alert.startDate,
+              alert.endDate,
+              alert.remindDaysBefore,
+              alert.muted ? 1 : 0,
+              alert.snoozedUntil,
+              alert.lastNotifiedSlot,
+              alert.createdAt,
             );
           }
 
@@ -1215,6 +1373,11 @@ app
     db = await openDatabase(path.join(app.getPath('userData'), DB_FILE), dbPassword);
     registerIpcHandlers();
     createWindow();
+    // Windows needs the app id before the first notification is shown.
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.trackwork.app');
+    }
+    startAlertTicker();
 
     startMcpServer({
       getDb: requireDb,

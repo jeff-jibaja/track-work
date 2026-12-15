@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AgentOutputPayload, TrackworkBridge, WorkspaceChangedPayload } from './bridge-model';
+import type {
+  AgentOutputPayload,
+  AlertFocusPayload,
+  TrackworkBridge,
+  WorkspaceChangedPayload,
+} from './bridge-model';
 
 /**
  * Thin typed bridge: every method is a direct `ipcRenderer.invoke` with no
@@ -26,6 +31,31 @@ const bridge: TrackworkBridge = {
   notes: {
     load: () => ipcRenderer.invoke('notes:load'),
     save: (notes) => ipcRenderer.invoke('notes:save', notes),
+  },
+  alerts: {
+    load: () => ipcRenderer.invoke('alerts:load'),
+    save: (alerts) => ipcRenderer.invoke('alerts:save', alerts),
+    notify: (notification) => ipcRenderer.invoke('alerts:notify', notification),
+    // Main-process heartbeat: a minimized window may throttle its own timers,
+    // so the scheduler is woken up from here at least once a minute.
+    onTick: (onTick) => {
+      const handler = (): void => onTick();
+      ipcRenderer.on('alerts:tick', handler);
+      return () => {
+        ipcRenderer.removeListener('alerts:tick', handler);
+      };
+    },
+    onOpen: (onOpen) => {
+      const handler = (_event: unknown, payload: AlertFocusPayload): void => {
+        if (payload && typeof payload.projectId === 'string') {
+          onOpen(payload);
+        }
+      };
+      ipcRenderer.on('alerts:open', handler);
+      return () => {
+        ipcRenderer.removeListener('alerts:open', handler);
+      };
+    },
   },
   activity: {
     load: () => ipcRenderer.invoke('activity:load'),

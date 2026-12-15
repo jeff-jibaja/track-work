@@ -5,3 +5,10 @@ export function toLocalIsoDate(date: Date): string {
   const day = `${date.getDate()}`.padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+/** Formats a Date as a local `HH:mm` clock time (reminder slots compare as strings). */
+export function toLocalIsoTime(date: Date): string {
+  const hours = `${date.getHours()}`.padStart(2, '0');
+  const minutes = `${date.getMinutes()}`.padStart(2, '0');
+  return `${hours}:${minutes}`;
+}

@@ -11,6 +11,7 @@ export type IconName =
   | 'palette'
   | 'list'
   | 'sparkles'
+  | 'bell'
   | 'eye'
   | 'eye-off'
   | 'copy'
@@ -51,6 +52,10 @@ export type IconName =
         @case ('edit') {
           <path d="M4 20h4l10-10a2.83 2.83 0 0 0-4-4L4 16v4Z" />
           <path d="M13.5 6.5 17.5 10.5" />
+        }
+        @case ('bell') {
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.7 21a2 2 0 0 1-3.4 0" />
         }
         @case ('trash') {
           <path d="M5 7h14" />

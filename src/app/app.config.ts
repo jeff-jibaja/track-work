@@ -9,6 +9,8 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { ThemeStore } from './application/theme.store';
 import { ActivityStore } from './application/activity.store';
 import { AiSettingsStore } from './application/ai-settings.store';
+import { AlertReminderService } from './application/alert-reminder.service';
+import { AlertsStore } from './application/alerts.store';
 import { BoardStore } from './application/board.store';
 import { NotesStore } from './application/notes.store';
 import { ProjectsStore } from './application/projects.store';
@@ -17,6 +19,7 @@ import { TaskResultsStore } from './application/task-results.store';
 import { WorkspaceSyncService } from './application/workspace-sync.service';
 import { ActivityRepository } from './domain/ports/activity.repository';
 import { AiSettingsRepository } from './domain/ports/ai-settings.repository';
+import { AlertRepository } from './domain/ports/alert.repository';
 import { AgentConfigRepository } from './domain/ports/agent-config.repository';
 import { AiSuggestionPort } from './domain/ports/ai-suggestion.port';
 import { ProjectTaskSuggestionPort } from './domain/ports/project-task-suggestion.port';
@@ -35,6 +38,7 @@ import { desktopBridge } from './infrastructure/desktop/desktop-bridge';
 import { DesktopMigrationService } from './infrastructure/desktop/desktop-migration.service';
 import { IpcActivityRepository } from './infrastructure/desktop/ipc-activity.repository';
 import { IpcAiSettingsRepository } from './infrastructure/desktop/ipc-ai-settings.repository';
+import { IpcAlertRepository } from './infrastructure/desktop/ipc-alert.repository';
 import { IpcAgentConfigRepository } from './infrastructure/desktop/ipc-agent-config.repository';
 import { IpcAttachmentRepository } from './infrastructure/desktop/ipc-attachment.repository';
 import { IpcNoteRepository } from './infrastructure/desktop/ipc-note.repository';
@@ -47,6 +51,7 @@ import { CryptoIdGenerator } from './infrastructure/id/crypto-id.generator';
 import { IndexedDbAttachmentRepository } from './infrastructure/persistence/indexed-db-attachment.repository';
 import { LocalStorageActivityRepository } from './infrastructure/persistence/local-storage-activity.repository';
 import { LocalStorageAiSettingsRepository } from './infrastructure/persistence/local-storage-ai-settings.repository';
+import { LocalStorageAlertRepository } from './infrastructure/persistence/local-storage-alert.repository';
 import { LocalStorageAgentConfigRepository } from './infrastructure/persistence/local-storage-agent-config.repository';
 import { LocalStorageNoteRepository } from './infrastructure/persistence/local-storage-note.repository';
 import { LocalStorageProjectRepository } from './infrastructure/persistence/local-storage-project.repository';
@@ -76,6 +81,7 @@ export const appConfig: ApplicationConfig = {
     // Dependency inversion: the application depends on ports, not on browsers.
     desktopAware(TaskRepository, IpcTaskRepository, LocalStorageTaskRepository),
     desktopAware(ProjectRepository, IpcProjectRepository, LocalStorageProjectRepository),
+    desktopAware(AlertRepository, IpcAlertRepository, LocalStorageAlertRepository),
     desktopAware(NoteRepository, IpcNoteRepository, LocalStorageNoteRepository),
     desktopAware(SubtaskRepository, IpcSubtaskRepository, LocalStorageSubtaskRepository),
     desktopAware(TaskResultRepository, IpcTaskResultRepository, LocalStorageTaskResultRepository),
@@ -109,6 +115,8 @@ export const appConfig: ApplicationConfig = {
       const activityStore = inject(ActivityStore);
       const themeStore = inject(ThemeStore);
       const projectsStore = inject(ProjectsStore);
+      const alertsStore = inject(AlertsStore);
+      const alertReminders = inject(AlertReminderService);
       const subtasksStore = inject(SubtasksStore);
       const taskResultsStore = inject(TaskResultsStore);
       const notesStore = inject(NotesStore);
@@ -120,6 +128,7 @@ export const appConfig: ApplicationConfig = {
       // a project FK, and seeding writes must land in order (see IPC warmups).
       const ipcWarmups = [
         inject(IpcProjectRepository),
+        inject(IpcAlertRepository),
         inject(IpcTaskRepository),
         inject(IpcTaskResultRepository),
         inject(IpcSubtaskRepository),
@@ -144,6 +153,7 @@ export const appConfig: ApplicationConfig = {
       // this just syncs the store with it.
       themeStore.init();
       projectsStore.hydrate();
+      alertsStore.hydrate();
       subtasksStore.hydrate();
       notesStore.hydrate();
       boardStore.hydrate();
@@ -153,6 +163,9 @@ export const appConfig: ApplicationConfig = {
       // External writers (MCP tools) invalidate the cached rows; keep the
       // window live instead of requiring a restart. Desktop only (no-op web).
       workspaceSync.start();
+
+      // Reminder loop: the main process ticks, the rules live in the domain.
+      alertReminders.start();
     }),
   ],
 };

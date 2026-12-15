@@ -17,6 +17,7 @@ import { AiSettings, DEFAULT_AI_SETTINGS } from '../domain/entities/ai-settings.
 import { AttachmentRepository } from '../domain/ports/attachment.repository';
 import { ActivityRepository } from '../domain/ports/activity.repository';
 import { AiSettingsRepository } from '../domain/ports/ai-settings.repository';
+import { AlertRepository } from '../domain/ports/alert.repository';
 import { NoteRepository } from '../domain/ports/note.repository';
 import { ProjectRepository } from '../domain/ports/project.repository';
 import { SubtaskRepository } from '../domain/ports/subtask.repository';
@@ -24,6 +25,7 @@ import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { TaskRepository } from '../domain/ports/task-repository.port';
 import { ActivityStore } from './activity.store';
 import { AiSettingsStore } from './ai-settings.store';
+import { AlertsStore } from './alerts.store';
 import { assembleBackup, BackupAttachment, ImportResult, validateBackup, WorkspaceBackup } from './backup.model';
 import { BoardStore } from './board.store';
 import { NotesStore } from './notes.store';
@@ -63,6 +65,7 @@ export class BackupStore {
   private readonly taskResultRepository = inject(TaskResultRepository);
   private readonly noteRepository = inject(NoteRepository);
   private readonly activityRepository = inject(ActivityRepository);
+  private readonly alertRepository = inject(AlertRepository);
   private readonly aiSettingsRepository = inject(AiSettingsRepository);
   private readonly attachmentRepository = inject(AttachmentRepository);
 
@@ -72,6 +75,7 @@ export class BackupStore {
   private readonly taskResultsStore = inject(TaskResultsStore);
   private readonly notesStore = inject(NotesStore);
   private readonly activityStore = inject(ActivityStore);
+  private readonly alertsStore = inject(AlertsStore);
   private readonly aiSettingsStore = inject(AiSettingsStore);
 
   readonly importing = signal(false);
@@ -90,6 +94,7 @@ export class BackupStore {
       const allTaskResults = this.taskResultRepository.load();
       const allNotes = this.noteRepository.load();
       const allActivity = this.activityRepository.load();
+      const allAlerts = this.alertRepository.load();
       const allAiSettings = (await this.aiSettingsRepository.load()) ?? DEFAULT_AI_SETTINGS;
 
       const attachments: BackupAttachment[] = [];
@@ -132,6 +137,7 @@ export class BackupStore {
         taskResults: allTaskResults,
         notes: allNotes,
         activity: allActivity,
+        alerts: allAlerts,
         aiSettings: allAiSettings,
         attachments,
       });
@@ -193,6 +199,7 @@ export class BackupStore {
       this.taskResultRepository.save(backup.taskResults);
       this.noteRepository.save(backup.notes);
       this.activityRepository.save(backup.activity);
+      this.alertRepository.save(backup.alerts ?? []);
       this.aiSettingsRepository.save(backup.aiSettings);
 
       for (const attachment of backup.attachments) {
@@ -225,6 +232,7 @@ export class BackupStore {
   private hydrateStores(): void {
     this.activityStore.hydrate();
     this.projectsStore.hydrate();
+    this.alertsStore.hydrate();
     this.subtasksStore.hydrate();
     this.taskResultsStore.hydrate();
     this.notesStore.hydrate();
@@ -258,5 +266,6 @@ function countsOf(backup: WorkspaceBackup): ImportResult['counts'] {
     subtasks: backup.subtasks.length,
     taskResults: backup.taskResults.length,
     notes: backup.notes.length,
+    alerts: (backup.alerts ?? []).length,
   };
 }

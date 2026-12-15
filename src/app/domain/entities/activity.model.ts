@@ -23,6 +23,9 @@ export const ACTIVITY_TYPES = [
   'note.created',
   'note.updated',
   'note.deleted',
+  'alert.created',
+  'alert.updated',
+  'alert.deleted',
   'task.agent-run',
   'subtask.agent-run',
 ] as const;

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { ProjectPayload, TaskPayload, TaskResultPayload, WorkspaceChangedPayload } from '../../../electron/bridge-model';
 import { ActivityRepository } from '../domain/ports/activity.repository';
+import { AlertRepository } from '../domain/ports/alert.repository';
 import { AttachmentRepository } from '../domain/ports/attachment.repository';
 import { Clock } from '../domain/ports/clock.port';
 import { IdGenerator } from '../domain/ports/id-generator.port';
@@ -11,6 +12,7 @@ import { TaskRepository } from '../domain/ports/task-repository.port';
 import { TaskResultRepository } from '../domain/ports/task-result.repository';
 import { WorkspacePreferences } from '../domain/ports/workspace-preferences.port';
 import { IpcActivityRepository } from '../infrastructure/desktop/ipc-activity.repository';
+import { IpcAlertRepository } from '../infrastructure/desktop/ipc-alert.repository';
 import { IpcAttachmentRepository } from '../infrastructure/desktop/ipc-attachment.repository';
 import { IpcNoteRepository } from '../infrastructure/desktop/ipc-note.repository';
 import { IpcProjectRepository } from '../infrastructure/desktop/ipc-project.repository';
@@ -132,6 +134,7 @@ describe('WorkspaceSyncService', () => {
         { provide: TaskResultRepository, useExisting: IpcTaskResultRepository },
         { provide: NoteRepository, useExisting: IpcNoteRepository },
         { provide: ActivityRepository, useExisting: IpcActivityRepository },
+        { provide: AlertRepository, useExisting: IpcAlertRepository },
         { provide: WorkspacePreferences, useClass: LocalStorageWorkspacePreferences },
         { provide: AttachmentRepository, useExisting: IpcAttachmentRepository },
       ],
@@ -247,6 +250,7 @@ describe('WorkspaceSyncService', () => {
         { provide: TaskResultRepository, useExisting: IpcTaskResultRepository },
         { provide: NoteRepository, useExisting: IpcNoteRepository },
         { provide: ActivityRepository, useExisting: IpcActivityRepository },
+        { provide: AlertRepository, useExisting: IpcAlertRepository },
         { provide: WorkspacePreferences, useClass: LocalStorageWorkspacePreferences },
         { provide: AttachmentRepository, useExisting: IpcAttachmentRepository },
       ],

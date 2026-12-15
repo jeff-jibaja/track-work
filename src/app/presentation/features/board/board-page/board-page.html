@@ -20,6 +20,7 @@
         [isContainer]="store.activeIsContainer()"
         (editRequested)="openEditProject()"
         (hubRequested)="openActiveHub()"
+        (alertsRequested)="openAlerts()"
         (aiSuggestRequested)="openAiSuggestions()"
       >
         <!-- Compact progress lives inside the overview panel's right column. -->
@@ -149,6 +150,14 @@
     [project]="project"
     [navigation]="hubNavigation()"
     (closed)="hubProjectId.set(null)"
+  />
+}
+
+@if (alertsProject(); as project) {
+  <app-project-alerts-modal
+    [project]="project"
+    [focusedAlertId]="focusedAlertId()"
+    (closed)="closeAlerts()"
   />
 }
 

@@ -170,6 +170,8 @@ export interface WorkspaceBackupPayload {
   readonly activity: readonly ActivityEntryPayload[];
   /** Append-only task results; absent in backups written before v4. */
   readonly taskResults?: readonly TaskResultPayload[];
+  /** Project alerts; absent in backups written before alerts existed. */
+  readonly alerts?: readonly AlertPayload[];
   readonly aiSettings: AiSettingsPayload;
   readonly attachments: readonly BackupAttachmentPayload[];
 }
@@ -183,6 +185,7 @@ export interface BackupImportResult {
     readonly subtasks: number;
     readonly notes: number;
     readonly taskResults?: number;
+    readonly alerts?: number;
   };
 }
 
@@ -239,6 +242,42 @@ export interface AgentFilePayload {
   readonly data: Uint8Array;
 }
 
+// ---- Project alerts (reminders) ------------------------------------------
+
+/**
+ * One alert of a project. Dates are local `YYYY-MM-DD` days; the state
+ * (pending / on track / due soon / overdue) is derived in the renderer and
+ * never stored, so it cannot go stale.
+ */
+export interface AlertPayload {
+  readonly id: string;
+  readonly projectId: string;
+  readonly title: string;
+  readonly note: string;
+  readonly startDate: string;
+  readonly endDate: string;
+  readonly remindDaysBefore: number;
+  readonly muted: boolean;
+  readonly snoozedUntil: string | null;
+  /** Local `YYYY-MM-DDTHH:mm` of the last notification, for de-duplication. */
+  readonly lastNotifiedSlot: string | null;
+  readonly createdAt: string;
+}
+
+/** Native notification requested by the renderer's reminder scheduler. */
+export interface AlertNotificationPayload {
+  readonly title: string;
+  readonly body: string;
+  readonly projectId: string;
+  readonly alertId: string;
+}
+
+/** What a clicked notification asks the window to reveal. */
+export interface AlertFocusPayload {
+  readonly projectId: string;
+  readonly alertId: string;
+}
+
 // ---- External workspace changes (MCP) ------------------------------------
 
 /** Tables an external writer (MCP) may change while the window is open. */
@@ -248,7 +287,8 @@ export type WorkspaceScopePayload =
   | 'task-results'
   | 'subtasks'
   | 'notes'
-  | 'activity';
+  | 'activity'
+  | 'alerts';
 
 /**
  * Invalidation notice: the SQLite rows behind these scopes changed outside the
@@ -283,6 +323,21 @@ export interface TrackworkBridge {
   readonly notes: {
     load(): Promise<readonly NotePayload[]>;
     save(notes: readonly NotePayload[]): Promise<void>;
+  };
+  /**
+   * Project alerts plus the reminder loop. The main process only ticks (so a
+   * minimized window keeps its timers honest) and shows what the renderer
+   * asks for; every rule lives in the domain model.
+   */
+  readonly alerts: {
+    load(): Promise<readonly AlertPayload[]>;
+    save(alerts: readonly AlertPayload[]): Promise<void>;
+    /** Shows a native notification; clicking it emits `onOpen`. */
+    notify(notification: AlertNotificationPayload): Promise<void>;
+    /** Reminder heartbeat: once a minute and after the machine resumes. */
+    onTick(handler: () => void): () => void;
+    /** A notification was clicked: reveal that alert. */
+    onOpen(handler: (payload: AlertFocusPayload) => void): () => void;
   };
   readonly activity: {
     load(): Promise<readonly ActivityEntryPayload[]>;

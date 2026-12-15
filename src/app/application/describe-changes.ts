@@ -2,6 +2,7 @@ import diff from 'microdiff';
 import { ActivityDetail } from '../domain/entities/activity.model';
 import { BOARD_COLUMNS } from '../domain/entities/board-column.model';
 import { NOTE_KIND_LABELS, ProjectNote } from '../domain/entities/project-note.model';
+import { ProjectAlert, remindDaysLabel } from '../domain/entities/project-alert.model';
 import { Project } from '../domain/entities/project.model';
 import {
   Subtask,
@@ -322,4 +323,47 @@ export function describeNoteUpdated(
   }
 
   return details;
+}
+
+const ALERT_FIELDS: FieldDefinitions = {
+  title: { label: 'Title' },
+  note: { label: 'Note' },
+  startDate: { label: 'Start date', format: formatDate },
+  endDate: { label: 'End date', format: formatDate },
+  remindDaysBefore: {
+    label: 'Remind',
+    format: (value) => remindDaysLabel(Number(value)),
+  },
+};
+
+export function describeAlertCreated(alert: ProjectAlert): readonly ActivityDetail[] {
+  return describeChanges({}, alert, {
+    endDate: { label: 'End date', format: formatDate },
+    remindDaysBefore: { label: 'Remind', format: (value) => remindDaysLabel(Number(value)) },
+  });
+}
+
+export function describeAlertUpdated(
+  before: ProjectAlert,
+  after: ProjectAlert,
+): readonly ActivityDetail[] {
+  const details: ActivityDetail[] = [...describeChanges(before, after, ALERT_FIELDS)];
+
+  // Mute and snooze are actions, not data: they read better as one line.
+  if (before.muted !== after.muted) {
+    details.push({
+      label: 'Muted',
+      from: before.muted ? 'Yes' : 'No',
+      to: after.muted ? 'Yes' : 'No',
+    });
+  }
+  if (before.snoozedUntil !== after.snoozedUntil && after.snoozedUntil !== null) {
+    details.push({ label: 'Snoozed until', from: '', to: formatDate(after.snoozedUntil) });
+  }
+
+  return details;
+}
+
+export function describeAlertDeleted(alert: ProjectAlert): readonly ActivityDetail[] {
+  return [{ label: 'End date', from: formatDate(alert.endDate), to: '' }];
 }

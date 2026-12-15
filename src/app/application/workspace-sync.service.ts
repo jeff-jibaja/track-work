@@ -2,12 +2,14 @@ import { Injectable, inject } from '@angular/core';
 import type { WorkspaceScopePayload } from '../../../electron/bridge-model';
 import { desktopBridge } from '../infrastructure/desktop/desktop-bridge';
 import { IpcActivityRepository } from '../infrastructure/desktop/ipc-activity.repository';
+import { IpcAlertRepository } from '../infrastructure/desktop/ipc-alert.repository';
 import { IpcNoteRepository } from '../infrastructure/desktop/ipc-note.repository';
 import { IpcProjectRepository } from '../infrastructure/desktop/ipc-project.repository';
 import { IpcSubtaskRepository } from '../infrastructure/desktop/ipc-subtask.repository';
 import { IpcTaskRepository } from '../infrastructure/desktop/ipc-task.repository';
 import { IpcTaskResultRepository } from '../infrastructure/desktop/ipc-task-result.repository';
 import { ActivityStore } from './activity.store';
+import { AlertsStore } from './alerts.store';
 import { BoardStore } from './board.store';
 import { NotesStore } from './notes.store';
 import { ProjectsStore } from './projects.store';
@@ -41,6 +43,7 @@ export class WorkspaceSyncService {
   private readonly taskResultRepository = inject(IpcTaskResultRepository);
   private readonly noteRepository = inject(IpcNoteRepository);
   private readonly activityRepository = inject(IpcActivityRepository);
+  private readonly alertRepository = inject(IpcAlertRepository);
 
   private readonly board = inject(BoardStore);
   private readonly projects = inject(ProjectsStore);
@@ -48,6 +51,7 @@ export class WorkspaceSyncService {
   private readonly taskResults = inject(TaskResultsStore);
   private readonly notes = inject(NotesStore);
   private readonly activity = inject(ActivityStore);
+  private readonly alerts = inject(AlertsStore);
 
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -144,6 +148,10 @@ export class WorkspaceSyncService {
     if (scopes.has('activity')) {
       await this.activityRepository.warmup();
       this.activity.hydrate();
+    }
+    if (scopes.has('alerts')) {
+      await this.alertRepository.warmup();
+      this.alerts.hydrate();
     }
   }
 }

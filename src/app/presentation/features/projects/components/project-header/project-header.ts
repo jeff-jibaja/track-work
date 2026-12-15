@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Project } from '../../../../../domain/entities/project.model';
+import { AlertsStore } from '../../../../../application/alerts.store';
 import { TaskImportStore, ImportFileResult } from '../../../../../application/task-import.store';
 import { ImportRowError } from '../../../../../application/task-import.model';
 import { DateLabelPipe } from '../../../../shared/pipes/date-label.pipe';
@@ -103,6 +104,24 @@ interface ImportStatus {
 
         <div class="project-header__aside">
           <div class="project-header__actions">
+            <button
+              appButton
+              variant="ghost"
+              size="sm"
+              type="button"
+              (click)="alertsRequested.emit()"
+            >
+              <app-icon name="bell" [size]="13" />
+              Alerts
+              @if (alertCounts().total > 0) {
+                <span
+                  class="project-header__badge"
+                  [class.project-header__badge--alert]="alertCounts().actionable > 0"
+                >
+                  {{ alertCounts().total }}
+                </span>
+              }
+            </button>
             @if (!isContainer()) {
               <button
                 appButton
@@ -181,12 +200,15 @@ export class ProjectHeaderComponent {
   readonly isContainer = input(false);
 
   protected readonly importStore = inject(TaskImportStore);
+  private readonly alerts = inject(AlertsStore);
 
   protected readonly templateMenuOpen = signal(false);
   protected readonly status = signal<ImportStatus | null>(null);
 
   readonly editRequested = output<void>();
   readonly hubRequested = output<void>();
+  /** Opens the alerts modal of the open project. */
+  readonly alertsRequested = output<void>();
   /** HU-018: opens the AI task suggestions modal (leaf projects only). */
   readonly aiSuggestRequested = output<void>();
 
@@ -197,6 +219,12 @@ export class ProjectHeaderComponent {
       renderMarkdown(this.project()?.description ?? ''),
     ),
   );
+
+  /** Alerts of the open project; the badge highlights urgent ones. */
+  protected readonly alertCounts = computed(() => {
+    const project = this.project();
+    return project ? this.alerts.countsOf(project.id) : { total: 0, actionable: 0 };
+  });
 
   private readonly sanitizer = inject(DomSanitizer);
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');

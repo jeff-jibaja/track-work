@@ -12,6 +12,7 @@
 import { ActivityDetail, ActivityEntry, isActivityType } from '../domain/entities/activity.model';
 import { AiSettings } from '../domain/entities/ai-settings.model';
 import { ProjectNote } from '../domain/entities/project-note.model';
+import { isIsoDay, ProjectAlert, toRemindDays } from '../domain/entities/project-alert.model';
 import { Project, toMeasurement } from '../domain/entities/project.model';
 import { Subtask } from '../domain/entities/subtask.model';
 import { Task } from '../domain/entities/task.model';
@@ -41,6 +42,8 @@ export interface WorkspaceBackup {
   readonly taskResults: readonly TaskResult[];
   readonly notes: readonly ProjectNote[];
   readonly activity: readonly ActivityEntry[];
+  /** Optional: backups written before alerts existed simply carry none. */
+  readonly alerts?: readonly ProjectAlert[];
   readonly aiSettings: AiSettings;
   readonly attachments: readonly BackupAttachment[];
 }
@@ -55,6 +58,7 @@ export interface ImportResult {
     readonly subtasks: number;
     readonly notes: number;
     readonly taskResults?: number;
+    readonly alerts?: number;
   };
   /** True when local data was replaced (desktop: the window should reload). */
   readonly dataReplaced?: boolean;
@@ -444,6 +448,54 @@ export function validateBackup(value: unknown): { ok: true; backup: WorkspaceBac
     } as ActivityEntry);
   }
 
+  // ---- alerts (optional: older backups have none) ----------------------
+  const alertsRaw =
+    value['alerts'] === undefined ? [] : requireArray('alerts');
+  if (alertsRaw === null) {
+    return { ok: false, error: 'The backup alert list is not an array.' };
+  }
+
+  const alertIds = new Set<string>();
+  const alerts: ProjectAlert[] = [];
+  for (const raw of alertsRaw) {
+    if (!isRecord(raw)) {
+      return { ok: false, error: 'An alert entry is not an object.' };
+    }
+    if (!isNonEmptyString(raw['id']) || !isNonEmptyString(raw['title'])) {
+      return { ok: false, error: 'Every alert needs an id and a title.' };
+    }
+    if (alertIds.has(raw['id'])) {
+      return { ok: false, error: `Duplicate alert id "${raw['id']}".` };
+    }
+    if (!isNonEmptyString(raw['projectId']) || !projectIds.has(raw['projectId'])) {
+      return { ok: false, error: `Alert "${raw['id']}" references an unknown project.` };
+    }
+    if (!isIsoDay(raw['startDate']) || !isIsoDay(raw['endDate'])) {
+      return { ok: false, error: `Alert "${raw['id']}" has invalid dates.` };
+    }
+    if (raw['endDate'] < raw['startDate']) {
+      return { ok: false, error: `Alert "${raw['id']}" ends before it starts.` };
+    }
+    if (raw['snoozedUntil'] !== null && raw['snoozedUntil'] !== undefined && !isIsoDay(raw['snoozedUntil'])) {
+      return { ok: false, error: `Alert "${raw['id']}" has an invalid snooze date.` };
+    }
+    alertIds.add(raw['id']);
+    alerts.push({
+      id: raw['id'],
+      projectId: raw['projectId'],
+      title: raw['title'],
+      note: isString(raw['note']) ? raw['note'] : '',
+      startDate: raw['startDate'],
+      endDate: raw['endDate'],
+      remindDaysBefore: toRemindDays(raw['remindDaysBefore']),
+      muted: raw['muted'] === true,
+      snoozedUntil: isIsoDay(raw['snoozedUntil']) ? raw['snoozedUntil'] : null,
+      lastNotifiedSlot:
+        isString(raw['lastNotifiedSlot']) ? raw['lastNotifiedSlot'] : null,
+      createdAt: isIsoish(raw['createdAt']) ? raw['createdAt'] : String(value['exportedAt']),
+    });
+  }
+
   // ---- AI settings -----------------------------------------------------
   const aiSettingsRaw = value['aiSettings'] as Record<string, unknown>;
   const active = aiSettingsRaw['active'];
@@ -534,6 +586,7 @@ export function validateBackup(value: unknown): { ok: true; backup: WorkspaceBac
       taskResults,
       notes,
       activity,
+      alerts,
       aiSettings,
       attachments,
     },
@@ -552,6 +605,8 @@ export function assembleBackup(params: {
   readonly taskResults: readonly TaskResult[];
   readonly notes: readonly ProjectNote[];
   readonly activity: readonly ActivityEntry[];
+  /** Optional for callers that predate alerts; the backup stores an empty list. */
+  readonly alerts?: readonly ProjectAlert[];
   readonly aiSettings: AiSettings;
   readonly attachments: readonly BackupAttachment[];
 }): WorkspaceBackup {
@@ -560,5 +615,6 @@ export function assembleBackup(params: {
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     ...params,
+    alerts: params.alerts ?? [],
   };
 }

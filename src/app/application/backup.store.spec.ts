@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityRepository } from '../domain/ports/activity.repository';
+import { AlertRepository } from '../domain/ports/alert.repository';
 import { AiSettingsRepository } from '../domain/ports/ai-settings.repository';
 import { AttachmentRepository } from '../domain/ports/attachment.repository';
 import { Clock } from '../domain/ports/clock.port';
@@ -85,6 +86,16 @@ class FakeNoteRepository {
   ]);
   save = vi.fn();
 }
+class FakeAlertRepository {
+  saved: readonly unknown[] = [];
+  load(): readonly unknown[] {
+    return [];
+  }
+  save(alerts: readonly unknown[]): void {
+    this.saved = alerts;
+  }
+}
+
 class FakeActivityRepository {
   load = vi.fn(() => []);
   save = vi.fn();
@@ -135,6 +146,7 @@ describe('BackupStore', () => {
       .overrideProvider(TaskResultRepository, { useValue: new FakeTaskResultRepository() })
       .overrideProvider(NoteRepository, { useValue: new FakeNoteRepository() })
       .overrideProvider(ActivityRepository, { useValue: new FakeActivityRepository() })
+      .overrideProvider(AlertRepository, { useValue: new FakeAlertRepository() })
       .overrideProvider(AiSettingsRepository, { useValue: new FakeAiSettingsRepository() })
       .overrideProvider(AttachmentRepository, { useValue: attachmentFake })
       .overrideProvider(WorkspacePreferences, { useValue: new FakePreferences() })

@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { BoardStore } from '../../../../application/board.store';
+import { AlertsStore } from '../../../../application/alerts.store';
 import { AgentRunStore } from '../../../../application/agent-run.store';
 import { SubtasksStore } from '../../../../application/subtasks.store';
 import { ProjectsStore } from '../../../../application/projects.store';
@@ -28,6 +29,8 @@ import {
   ProjectSidebarComponent,
 } from '../../projects/components/project-sidebar/project-sidebar';
 import { TaskDetailModalComponent } from '../../subtasks/components/task-detail-modal/task-detail-modal';
+import { ProjectAlertsModalComponent } from '../../alerts/components/project-alerts-modal/project-alerts-modal';
+import { desktopBridge } from '../../../../infrastructure/desktop/desktop-bridge';
 import { AgentActivityDockComponent } from '../../agent/components/agent-activity-dock/agent-activity-dock';
 import { AgentRunModalComponent } from '../../agent/components/agent-run-modal/agent-run-modal';
 import { Subtask } from '../../../../domain/entities/subtask.model';
@@ -79,6 +82,7 @@ interface AgentRunView {
     MoveTasksModalComponent,
     DeleteProjectModalComponent,
     TaskDetailModalComponent,
+    ProjectAlertsModalComponent,
     AiSettingsModalComponent,
     ProjectAiSuggestionsModalComponent,
     ThemeSelectorComponent,
@@ -93,6 +97,8 @@ interface AgentRunView {
 export class BoardPage {
   protected readonly store = inject(BoardStore);
   protected readonly projects = inject(ProjectsStore);
+  private readonly alerts = inject(AlertsStore);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly drag = inject(BoardDragService);
   protected readonly keyboardMove = inject(BoardKeyboardMoveService);
   private readonly aiSuggestions = inject(ProjectAiSuggestionsStore);
@@ -131,6 +137,26 @@ export class BoardPage {
   protected readonly detailTaskId = signal<string | null>(null);
   protected readonly aiSettingsOpen = signal(false);
   protected readonly aiSuggestionsOpen = signal(false);
+  protected readonly alertsOpen = signal(false);
+  /** Alert a notification pointed at; highlighted while the modal is open. */
+  protected readonly focusedAlertId = signal<string | null>(null);
+
+  /** The modal only renders while it is open and a project is selected. */
+  protected readonly alertsProject = computed(() =>
+    this.alertsOpen() ? this.projects.activeProject() : null,
+  );
+
+  constructor() {
+    // A clicked notification reveals the alert it came from.
+    const bridge = desktopBridge();
+    const unsubscribe = bridge?.alerts.onOpen(({ projectId, alertId }) => {
+      this.projects.select(projectId);
+      this.detailTaskId.set(null);
+      this.focusedAlertId.set(alertId);
+      this.alertsOpen.set(true);
+    });
+    this.destroyRef.onDestroy(() => unsubscribe?.());
+  }
 
   private hubNavigationRequestId = 0;
 
@@ -294,7 +320,10 @@ export class BoardPage {
   protected confirmDeleteProject(): void {
     const projectId = this.deletingProjectId();
     if (projectId && this.store.deleteProject(projectId)) {
+      // Alerts are not part of the board's cascade; drop them with the project.
+      this.alerts.removeForProject(projectId);
       this.deletingProjectId.set(null);
+      this.closeAlerts();
     }
   }
 
@@ -303,6 +332,19 @@ export class BoardPage {
     if (projectId) {
       this.openProjectHub(projectId);
     }
+  }
+
+  protected openAlerts(): void {
+    if (!this.projects.activeProject()) {
+      return;
+    }
+    this.focusedAlertId.set(null);
+    this.alertsOpen.set(true);
+  }
+
+  protected closeAlerts(): void {
+    this.alertsOpen.set(false);
+    this.focusedAlertId.set(null);
   }
 
   protected openDetail(taskId: string): void {

@@ -157,6 +157,28 @@
   flex: 0 0 auto;
 }
 
+/* Alert count next to the bell: quiet until something is urgent. */
+.project-header__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tint) 12%, transparent);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.project-header__badge--alert {
+  background: color-mix(in srgb, #b45309 16%, transparent);
+  color: #b45309;
+  font-weight: 600;
+}
+
 .project-header__template {
   position: relative;
 }

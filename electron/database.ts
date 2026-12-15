@@ -83,7 +83,7 @@ export class DesktopDatabase {
   }
 }
 
-export const SCHEMA_VERSION = '4';
+export const SCHEMA_VERSION = '5';
 
 /** SQL applied on top of schema v1 to reach v2 (project hierarchy). */
 export const SCHEMA_V2_MIGRATION = `
@@ -127,6 +127,9 @@ export async function ensureSyncTriggers(db: DesktopDatabase): Promise<void> {
     'ai_settings',
     'note_attachments',
     'subtask_attachments',
+    // Alerts change without touching any other row, so they must flip the
+    // dirty flag too or a Drive pull would overwrite them silently.
+    'project_alerts',
   ];
   const mark = `INSERT INTO meta (key, value) VALUES ('${SYNC_META.dirty}', '1')
      ON CONFLICT(key) DO UPDATE SET value = '1'`;
@@ -267,6 +270,23 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   active TEXT NOT NULL,
   providers TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS project_alerts (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  note TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  remind_days_before INTEGER NOT NULL,
+  muted INTEGER NOT NULL,
+  snoozed_until TEXT,
+  last_notified_slot TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_alerts_project
+  ON project_alerts(project_id, end_date);
 `;
 
 interface RowWithId {

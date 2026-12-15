@@ -18,6 +18,9 @@ const LABELS: Readonly<Record<ActivityType, string>> = {
   'note.created': 'Added note',
   'note.updated': 'Edited note',
   'note.deleted': 'Deleted note',
+  'alert.created': 'Added alert',
+  'alert.updated': 'Updated alert',
+  'alert.deleted': 'Deleted alert',
   'task.agent-run': 'Ran agent on task',
   'subtask.agent-run': 'Ran agent on subtask',
 };
