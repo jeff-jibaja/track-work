@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage, screen, shell } from 'electron';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -450,12 +450,93 @@ function focusAlert(focus: AlertFocusPayload): void {
   mainWindow.webContents.send('alerts:open', focus);
 }
 
+/** Serializes fallback dialogs so simultaneous reminders do not stack. */
+let fallbackAlertQueue: Promise<void> = Promise.resolve();
+/** Alerts that failed together are shown together in one dialog. */
+let pendingFallbackAlerts: AlertNotificationPayload[] = [];
+let fallbackFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Brings the existing window forward without asking it to open a modal. */
+function revealWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return;
+  }
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  if (!mainWindow.isVisible()) {
+    mainWindow.show();
+  }
+  mainWindow.focus();
+  mainWindow.flashFrame(true);
+  if (process.platform === 'darwin') {
+    app.focus({ steal: true });
+  }
+}
+
+/**
+ * Fallback when the OS rejects a notification (e.g. macOS drops every
+ * notification from an unsigned build): restore the window, beep like an
+ * alarm and show a native dialog that can open the alert.
+ */
+function showFallbackAlerts(batch: readonly AlertNotificationPayload[]): Promise<void> {
+  const [first] = batch;
+  if (!first) {
+    return Promise.resolve();
+  }
+
+  const run = fallbackAlertQueue
+    .catch((): void => undefined)
+    .then(async () => {
+      revealWindow();
+      shell.beep();
+      const options = {
+        type: 'warning' as const,
+        title: 'TrackWork alert',
+        message:
+          batch.length === 1 ? first.title : `${batch.length} alerts are due`,
+        detail:
+          batch.length === 1
+            ? first.body
+            : batch.map((alert) => `${alert.title}\n${alert.body}`).join('\n\n'),
+        buttons: [batch.length === 1 ? 'Open alert' : 'Open alerts', 'Dismiss'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+      };
+      const { response } =
+        mainWindow && !mainWindow.isDestroyed()
+          ? await dialog.showMessageBox(mainWindow, options)
+          : await dialog.showMessageBox(options);
+      if (response === 0) {
+        focusAlert({ projectId: first.projectId, alertId: first.alertId });
+      }
+    });
+
+  fallbackAlertQueue = run;
+  return run;
+}
+
+function queueFallbackAlert(notification: AlertNotificationPayload): void {
+  pendingFallbackAlerts.push(notification);
+  if (fallbackFlushTimer !== null) {
+    return;
+  }
+  fallbackFlushTimer = setTimeout(() => {
+    fallbackFlushTimer = null;
+    const batch = pendingFallbackAlerts;
+    pendingFallbackAlerts = [];
+    void showFallbackAlerts(batch);
+  }, 250);
+}
+
 /**
  * Shows one reminder. The renderer decides *what* and *when* (the rules live
  * in the domain model); the main process only renders the platform banner.
  */
 function showAlertNotification(notification: AlertNotificationPayload): void {
   if (!Notification.isSupported()) {
+    queueFallbackAlert(notification);
     return;
   }
 
@@ -469,6 +550,12 @@ function showAlertNotification(notification: AlertNotificationPayload): void {
     focusAlert({ projectId: notification.projectId, alertId: notification.alertId });
   });
   native.on('close', () => liveNotifications.delete(native));
+  // macOS rejects notifications from unsigned builds and Windows can have
+  // them disabled globally; without this listener the reminder disappeared.
+  native.on('failed', () => {
+    liveNotifications.delete(native);
+    queueFallbackAlert(notification);
+  });
   native.show();
 }
 
