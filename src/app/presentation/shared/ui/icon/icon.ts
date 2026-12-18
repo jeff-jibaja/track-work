@@ -29,7 +29,8 @@ export type IconName =
   | 'upload'
   | 'search'
   | 'terminal'
-  | 'stop';
+  | 'stop'
+  | 'expand';
 
 /** Inline SVG icon set. Reusable anywhere an icon is needed. */
 @Component({
@@ -175,6 +176,12 @@ export type IconName =
         }
         @case ('stop') {
           <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
+        }
+        @case ('expand') {
+          <path d="M9 4H4v5" />
+          <path d="M15 20h5v-5" />
+          <path d="M4 9l6-6" />
+          <path d="M20 15l-6 6" />
         }
       }
     </svg>

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage, screen } from 'electron';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -60,6 +60,10 @@ let syncService: DriveSyncService | null = null;
 const agentRunner = new AgentRunnerService();
 /** MCP server for external agents (Claude Code, etc.); not fatal if it fails to bind. */
 let mcpServer: McpServerHandle | null = null;
+/** The main application window; recreated on `activate` if absent. */
+let mainWindow: BrowserWindow | null = null;
+/** The mini progress widget window; created when the main window minimizes. */
+let widgetWindow: BrowserWindow | null = null;
 
 // Single instance keeps a single handle on the encrypted file.
 if (!app.requestSingleInstanceLock()) {
@@ -296,25 +300,154 @@ const liveNotifications = new Set<Notification>();
 /** One minute is enough: reminders are scheduled in whole clock slots. */
 const ALERT_TICK_MS = 60_000;
 
+/** Widget dimensions and screen margin. */
+const WIDGET_WIDTH = 380;
+const WIDGET_HEIGHT = 520;
+const WIDGET_MARGIN = 20;
+
+/**
+ * Loads the renderer into a BrowserWindow, picking the dev server or the
+ * packaged build.  Optionally appends query parameters (used by the widget
+ * to bootstrap a different app entry-point).
+ */
+function loadRenderer(window: BrowserWindow, query?: Record<string, string>): void {
+  if (process.env['TRACKWORK_DEV_SERVER']) {
+    const url = new URL(process.env['TRACKWORK_DEV_SERVER']);
+    if (query) {
+      for (const [key, value] of Object.entries(query)) {
+        url.searchParams.set(key, value);
+      }
+    }
+    void window.loadURL(url.toString());
+  } else {
+    void window.loadFile(
+      path.join(__dirname, '..', '..', 'dist', 'track-work', 'browser', 'index.html'),
+      { query },
+    );
+  }
+}
+
+/** Creates the mini progress widget window (bottom-right, frameless, always-on-top). */
+function createWidgetWindow(): void {
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    widgetWindow.showInactive();
+    return;
+  }
+
+  // Show the widget on the screen the main window lives on.
+  const display =
+    mainWindow && !mainWindow.isDestroyed()
+      ? screen.getDisplayMatching(mainWindow.getBounds())
+      : screen.getPrimaryDisplay();
+  const area = display.workArea;
+  const x = area.x + area.width - WIDGET_WIDTH - WIDGET_MARGIN;
+  const y = area.y + area.height - WIDGET_HEIGHT - WIDGET_MARGIN;
+
+  const window = new BrowserWindow({
+    width: WIDGET_WIDTH,
+    height: WIDGET_HEIGHT,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    title: 'TrackWork widget',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  widgetWindow = window;
+  window.setAlwaysOnTop(true, 'floating');
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  window.once('ready-to-show', () => {
+    if (!window.isDestroyed()) {
+      window.showInactive();
+    }
+  });
+
+  window.on('closed', () => {
+    if (widgetWindow === window) {
+      widgetWindow = null;
+    }
+  });
+
+  loadRenderer(window, { widget: '1' });
+}
+
+/** Destroys the widget window and clears the module reference. */
+function destroyWidgetWindow(): void {
+  const window = widgetWindow;
+  widgetWindow = null;
+  if (window && !window.isDestroyed()) {
+    window.destroy();
+  }
+}
+
+/**
+ * Shows the main window (creating it if necessary) and optionally reveals
+ * a project.  Always destroys the widget window.
+ */
+function openMainWindow(projectId: string | null = null): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+  }
+
+  if (mainWindow?.isMinimized()) {
+    mainWindow.restore();
+  }
+  if (mainWindow && !mainWindow.isVisible()) {
+    mainWindow.show();
+  }
+  mainWindow?.focus();
+  if (process.platform === 'darwin') {
+    app.focus({ steal: true });
+  }
+
+  // Send the project id to the renderer if the window is ready.
+  if (mainWindow && projectId && !mainWindow.isDestroyed()) {
+    if (mainWindow.webContents.isLoading()) {
+      mainWindow.webContents.once('did-finish-load', () => {
+        mainWindow?.webContents.send('widget:open-project', projectId);
+      });
+    } else {
+      mainWindow.webContents.send('widget:open-project', projectId);
+    }
+  }
+
+  destroyWidgetWindow();
+}
+
 /** Brings the window forward and asks it to open a given alert. */
 function focusAlert(focus: AlertFocusPayload): void {
-  const existing = BrowserWindow.getAllWindows()[0];
-  if (!existing || existing.isDestroyed()) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
     // macOS keeps the process alive with no window: rebuild it, then reveal.
     createWindow();
-    const created = BrowserWindow.getAllWindows()[0];
+    const created = mainWindow;
     created?.webContents.once('did-finish-load', () => {
       created.webContents.send('alerts:open', focus);
     });
     return;
   }
 
-  if (existing.isMinimized()) {
-    existing.restore();
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
   }
-  existing.show();
-  existing.focus();
-  existing.webContents.send('alerts:open', focus);
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.webContents.send('alerts:open', focus);
 }
 
 /**
@@ -1237,6 +1370,16 @@ function registerIpcHandlers(): void {
       }
     },
   );
+
+  // ---- Mini progress widget ------------------------------------------------
+
+  ipcMain.handle('widget:close', (): void => {
+    destroyWidgetWindow();
+  });
+
+  ipcMain.handle('widget:open-workspace', (_event, projectId: unknown): void => {
+    openMainWindow(typeof projectId === 'string' && projectId ? projectId : null);
+  });
 }
 
 /**
@@ -1327,14 +1470,21 @@ function createWindow(): void {
     },
   });
 
+  mainWindow = window;
+
+  // Mini progress widget: create on minimize, destroy on restore/show/close.
+  window.on('minimize', () => createWidgetWindow());
+  window.on('restore', () => destroyWidgetWindow());
+  window.on('show', () => destroyWidgetWindow());
+  window.on('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+    destroyWidgetWindow();
+  });
+
   // No remote content: only the local build or the local dev server.
-  if (process.env['TRACKWORK_DEV_SERVER']) {
-    void window.loadURL(process.env['TRACKWORK_DEV_SERVER']);
-  } else {
-    void window.loadFile(
-      path.join(__dirname, '..', '..', 'dist', 'track-work', 'browser', 'index.html'),
-    );
-  }
+  loadRenderer(window);
 
   // Headless smoke probe (TRACKWORK_PROBE=1): captures what actually rendered
   // and exits, so CI/scripts can verify the packaged build without a display.
@@ -1384,10 +1534,12 @@ app
       getAppVersion: () => app.getVersion(),
       notifyWorkspaceChanged: (scopes) => broadcastWorkspaceChanged(scopes, 'mcp'),
       focusMainWindow: () => {
-        const window = BrowserWindow.getAllWindows()[0];
-        if (window) {
-          window.show();
-          window.focus();
+        if (mainWindow) {
+          if (mainWindow.isMinimized()) {
+            mainWindow.restore();
+          }
+          mainWindow.show();
+          mainWindow.focus();
         }
       },
     })
@@ -1400,7 +1552,9 @@ app
       });
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        openMainWindow();
+      } else {
         createWindow();
       }
     });

@@ -45,6 +45,13 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Mini widget window: the Electron window is transparent and frameless. */
+html.widget-mode,
+html.widget-mode body {
+  background: transparent;
+  overflow: hidden;
+}
+
 ::selection {
   background: var(--accent);
   color: var(--accent-ink);

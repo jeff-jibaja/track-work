@@ -138,6 +138,21 @@ const bridge: TrackworkBridge = {
     saveConfig: (projectId, config) =>
       ipcRenderer.invoke('agent-config:save', projectId, config),
   },
+  widget: {
+    close: () => ipcRenderer.invoke('widget:close'),
+    openWorkspace: (projectId) => ipcRenderer.invoke('widget:open-workspace', projectId ?? null),
+    onOpenProject: (onOpen) => {
+      const handler = (_event: unknown, projectId: unknown): void => {
+        if (typeof projectId === 'string' && projectId) {
+          onOpen(projectId);
+        }
+      };
+      ipcRenderer.on('widget:open-project', handler);
+      return () => {
+        ipcRenderer.removeListener('widget:open-project', handler);
+      };
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld('trackwork', bridge);

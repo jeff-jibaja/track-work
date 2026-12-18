@@ -1,0 +1,349 @@
+:host {
+  display: block;
+  height: 100vh;
+  padding: 12px;
+  color: var(--ink);
+}
+
+.widget {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  background: color-mix(in srgb, var(--glass) 94%, transparent);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  box-shadow: 0 12px 28px -12px color-mix(in srgb, var(--shadow) 55%, transparent);
+  overflow: hidden;
+}
+
+/* ---- Header ----------------------------------------------------------- */
+.widget__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  -webkit-app-region: drag;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.widget__brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.widget__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.widget__title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.widget__subtitle {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.widget__actions {
+  display: flex;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.widget__action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.widget__action-btn:hover {
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+}
+
+.widget__action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.widget__action-btn svg {
+  color: currentColor;
+}
+
+/* ---- Sections --------------------------------------------------------- */
+.widget__section {
+  padding: 0 16px;
+}
+
+.widget__section--overview {
+  padding-top: 4px;
+  padding-bottom: 8px;
+}
+
+.widget__section--projects {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.widget__section--activity {
+  flex-shrink: 0;
+  padding-bottom: 4px;
+}
+
+.widget__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+/* ---- Overview --------------------------------------------------------- */
+.widget__percent {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  line-height: 1;
+}
+
+.widget__percent-value {
+  font-size: 32px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+
+.widget__percent-sign {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.widget__caption {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+/* ---- Progress bar ----------------------------------------------------- */
+.widget__bar {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
+  overflow: hidden;
+}
+
+.widget__bar--small {
+  height: 3px;
+}
+
+.widget__bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent-soft), var(--accent));
+  transition: width 0.3s ease;
+}
+
+/* ---- Projects list ---------------------------------------------------- */
+.widget__projects {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.widget__projects::-webkit-scrollbar {
+  width: 4px;
+}
+
+.widget__projects::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.widget__projects::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--tint) 15%, transparent);
+  border-radius: 2px;
+}
+
+.project {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.project:hover {
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
+}
+
+.project--active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.project__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project__title {
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+.project__percent {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.project__meta {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Activity events -------------------------------------------------- */
+.widget__events {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 176px;
+  overflow: hidden;
+}
+
+.event {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.event__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.event__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.event__action {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.event__subject {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+.event__project {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.event__time {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ---- Empty state ------------------------------------------------------ */
+.widget__empty {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 12px 0;
+}
+
+/* ---- Footer ----------------------------------------------------------- */
+.widget__footer {
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--hair);
+  flex-shrink: 0;
+}
+
+.widget__footer-btn {
+  width: 100%;
+  padding: 9px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.widget__footer-btn:hover {
+  opacity: 0.85;
+}
+
+.widget__footer-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

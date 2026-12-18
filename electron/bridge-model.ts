@@ -429,4 +429,14 @@ export interface TrackworkBridge {
   readonly workspace: {
     onChanged(handler: (payload: WorkspaceChangedPayload) => void): () => void;
   };
+
+  /** Mini progress widget shown when the main window is minimized. */
+  readonly widget: {
+    /** Closes the widget; the main window stays minimized. */
+    close(): Promise<void>;
+    /** Restores the main window and optionally reveals a project. */
+    openWorkspace(projectId?: string | null): Promise<void>;
+    /** Main-window event: the widget asked to reveal a project. */
+    onOpenProject(handler: (projectId: string) => void): () => void;
+  };
 }

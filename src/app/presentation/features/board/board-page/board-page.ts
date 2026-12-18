@@ -155,7 +155,17 @@ export class BoardPage {
       this.focusedAlertId.set(alertId);
       this.alertsOpen.set(true);
     });
-    this.destroyRef.onDestroy(() => unsubscribe?.());
+    // The widget asks to reveal a project when the main window is restored.
+    const unsubscribeWidget = bridge?.widget.onOpenProject((projectId) => {
+      this.projects.select(projectId);
+      this.detailTaskId.set(null);
+      this.focusedAlertId.set(null);
+      this.alertsOpen.set(false);
+    });
+    this.destroyRef.onDestroy(() => {
+      unsubscribe?.();
+      unsubscribeWidget?.();
+    });
   }
 
   private hubNavigationRequestId = 0;

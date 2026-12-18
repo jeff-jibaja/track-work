@@ -1,0 +1,107 @@
+<section class="widget" aria-label="TrackWork progress">
+  <!-- Header (drag region) -->
+  <header class="widget__header">
+    <div class="widget__brand">
+      <span class="widget__dot"></span>
+      <span class="widget__title">TrackWork</span>
+      <span class="widget__subtitle">Live progress</span>
+    </div>
+    <div class="widget__actions">
+      <button
+        type="button"
+        class="widget__action-btn"
+        aria-label="Open workspace"
+        title="Open workspace"
+        (click)="openProject(null)"
+      >
+        <app-icon name="expand" [size]="14" [weight]="1.7"></app-icon>
+      </button>
+      <button
+        type="button"
+        class="widget__action-btn"
+        aria-label="Close widget"
+        title="Close widget"
+        (click)="close()"
+      >
+        <app-icon name="close" [size]="14" [weight]="1.7"></app-icon>
+      </button>
+    </div>
+  </header>
+
+  <!-- Overview -->
+  <div class="widget__section widget__section--overview">
+    <div class="widget__percent">
+      <span class="widget__percent-value">{{ overall().percent }}</span><span
+        class="widget__percent-sign"
+        >%</span
+      >
+    </div>
+    <div class="widget__caption">{{ overall().done }} of {{ overall().tasks }} tasks</div>
+    <div class="widget__bar">
+      <div class="widget__bar-fill" [style.width.%]="overall().percent"></div>
+    </div>
+  </div>
+
+  <!-- Projects -->
+  <div class="widget__section widget__section--projects">
+    <div class="widget__label">Projects</div>
+    @if (rows().length) {
+      <div class="widget__projects">
+        @for (row of rows(); track row.summary.project.id) {
+          <button
+            type="button"
+            class="project"
+            [class.project--active]="row.summary.project.id === activeId()"
+            (click)="openProject(row.summary.project.id)"
+          >
+            <div class="project__row">
+              <span class="project__title" [style.padding-left.rem]="row.depth * 0.65">
+                {{ row.summary.project.title }}
+              </span>
+              <span class="project__percent">{{ row.summary.percent }}%</span>
+            </div>
+            <div class="widget__bar widget__bar--small">
+              <div class="widget__bar-fill" [style.width.%]="row.summary.percent"></div>
+            </div>
+            <div class="project__meta">
+              {{ row.summary.done }}/{{ row.summary.tasks }} tasks ·
+              {{ row.summary.donePoints | points: projectUnit(row.summary.project) }} /
+              {{ row.summary.points | points: projectUnit(row.summary.project) }}
+            </div>
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="widget__empty">No projects yet.</div>
+    }
+  </div>
+
+  <!-- Recent activity -->
+  <div class="widget__section widget__section--activity">
+    <div class="widget__label">Recent activity</div>
+    @if (events().length) {
+      <div class="widget__events">
+        @for (event of events(); track event.id) {
+          <div class="event">
+            <span class="event__dot"></span>
+            <div class="event__text">
+              <div class="event__action">{{ event.type | activityLabel }}</div>
+              <div class="event__subject">{{ event.subject }}</div>
+              <div class="event__project">{{ event.projectTitle }}</div>
+            </div>
+            <time class="event__time">{{ event.at | timestamp }}</time>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="widget__empty">No activity yet.</div>
+    }
+  </div>
+
+  <!-- Footer -->
+  <footer class="widget__footer">
+    <button type="button" class="widget__footer-btn" (click)="openProject(null)">
+      Open workspace
+    </button>
+  </footer>
+</section>
