@@ -11,6 +11,7 @@
     "electron:dev": "concurrently -k \"ng serve\" \"wait-on tcp:4200 && TRACKWORK_DEV_SERVER=http://localhost:4200 electron .\"",
     "electron:start": "npm run electron:build && electron .",
     "electron:dist": "npm run electron:build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
+    "electron:dist:mac": "npm run electron:build && electron-builder --mac",
     "electron:dist:win": "npm run electron:build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --win",
     "electron:dist:linux": "npm run electron:build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --linux"
   },

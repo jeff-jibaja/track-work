@@ -93,7 +93,9 @@ En el detalle de la tarea → **Agent settings** (o desde el modal de ejecución
 ## 8. Límites conocidos
 
 - Windows: bloqueado por `@journeyapps/sqlcipher` (binarios solo darwin/linux).
-- App sin firma: en macOS, clic derecho → **Open** la primera vez.
+- App sin firma en la build local: en macOS, clic derecho → **Open** la primera
+  vez. La build firmada/notarizada requiere certificado Apple y se documenta en
+  `docs/firma-macos.md`.
 - Sin auto-update.
 - El agente depende del CLI y de su cuota: un `429` del proveedor no es un bug
   de TrackWork.

@@ -44,8 +44,15 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
 mac:
-  # Unsigned build: users must right-click -> Open on first launch (Gatekeeper).
-  identity: null
+  # Local builds without credentials use `npm run electron:dist`, which sets
+  # CSC_IDENTITY_AUTO_DISCOVERY=false (unsigned; right-click -> Open). Signed
+  # and notarized releases use `npm run electron:dist:mac` with credentials —
+  # see docs/firma-macos.md. `identity` is intentionally not hardcoded so
+  # CSC_LINK/CSC_NAME or the login keychain can select the certificate.
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
   icon: build/icon.icns
   target:
     - dmg
