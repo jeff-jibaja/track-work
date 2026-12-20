@@ -105,7 +105,13 @@ so each card keeps a clear work history.
 
 ## Security
 
-- No auth (`localhost`-only by design, matching a trusted-dev-machine threat model).
+- **Optional bearer auth:** by default the server is localhost-only for
+  compatibility with existing clients. Enable auth with
+  `TRACKWORK_MCP_TOKEN=<token>`, or with `TRACKWORK_MCP_AUTH=required` to
+  generate/read `<userData>/mcp-token` (0600). When enabled, `/mcp` requires
+  `Authorization: Bearer <token>` (HTTP 401 + `WWW-Authenticate` otherwise).
+  Clients can pass it in `.mcp.json`:
+  `"headers": { "Authorization": "Bearer ${TRACKWORK_MCP_TOKEN}" }`.
 - **Two-phase destructive tools:** `delete-project`, `delete-task`,
   `delete-subtask` and `delete-task-result` never delete on the first call.
   They answer `status: "confirmation_required"` with a single-use token valid
@@ -115,7 +121,8 @@ so each card keeps a clear work history.
   JSON-RPC error when exceeded), so a runaway agent loop cannot hammer the DB.
 - **Audit trail:** every `tools/call` appends one line to
   `userData/mcp-audit.jsonl` (`at`, `tool`, `requestId`, `received` /
-  `rate-limited`). Tool arguments and payloads are never logged.
+  `rate-limited` / `unauthorized`). Tool arguments and payloads are never
+  logged.
 - AI provider credentials (`apiKey`, `baseUrl`) are **never** read by the MCP
   server — only the active provider name and model are exposed.
 - Notes are deliberately **not** exposed as tools or resources: their bodies

@@ -814,6 +814,46 @@ async function fetchOllamaTags(
   }
 }
 
+/**
+ * Resolves the optional MCP bearer token. `TRACKWORK_MCP_TOKEN` wins; otherwise
+ * `TRACKWORK_MCP_AUTH=required` generates (once) and reads
+ * `userData/mcp-token` with 0600 permissions. No token configured keeps the
+ * localhost-only mode for existing clients.
+ */
+function resolveMcpAuthToken(): string | null {
+  const envToken = process.env['TRACKWORK_MCP_TOKEN']?.trim();
+  if (envToken) {
+    return envToken;
+  }
+  const mode = (process.env['TRACKWORK_MCP_AUTH'] ?? '').trim().toLowerCase();
+  if (mode !== 'required' && mode !== '1' && mode !== 'true') {
+    return null;
+  }
+  const tokenPath = path.join(app.getPath('userData'), 'mcp-token');
+  try {
+    const existing = fs.readFileSync(tokenPath, 'utf8').trim();
+    if (existing) {
+      try {
+        fs.chmodSync(tokenPath, 0o600);
+      } catch {
+        // Best effort on filesystems that do not support POSIX modes.
+      }
+      return existing;
+    }
+  } catch {
+    // Missing/unreadable file: generate a fresh token below.
+  }
+  const token = crypto.randomBytes(32).toString('base64url');
+  try {
+    fs.writeFileSync(tokenPath, `${token}\n`, { encoding: 'utf8', mode: 0o600 });
+    console.log(`[mcp] bearer auth required; token stored at ${tokenPath}`);
+  } catch (error) {
+    // Fail closed: keep requiring a token even if it could not be persisted.
+    console.error('[mcp] auth required but token file could not be written:', error);
+  }
+  return token;
+}
+
 function registerIpcHandlers(): void {
   ipcMain.handle('tasks:load', async (): Promise<TaskPayload[]> => {
     const rows = (await requireDb().all(
@@ -1885,11 +1925,13 @@ app
     }
     startAlertTicker();
 
+    const mcpAuthToken = resolveMcpAuthToken();
     startMcpServer({
       getDb: requireDb,
       getAppVersion: () => app.getVersion(),
       notifyWorkspaceChanged: (scopes) => broadcastWorkspaceChanged(scopes, 'mcp'),
       logMcpCall: appendMcpAudit,
+      requiredAuthToken: mcpAuthToken ?? undefined,
       focusMainWindow: () => {
         if (mainWindow) {
           if (mainWindow.isMinimized()) {
@@ -1902,7 +1944,10 @@ app
     })
       .then((handle) => {
         mcpServer = handle;
-        console.log(`[mcp] trackwork-mcp listening on http://127.0.0.1:${handle.port}/mcp`);
+        console.log(
+          `[mcp] trackwork-mcp listening on http://127.0.0.1:${handle.port}/mcp` +
+            ` (auth: ${mcpAuthToken ? 'bearer' : 'none'})`,
+        );
       })
       .catch((error: unknown) => {
         console.error('[mcp] failed to start, continuing without it:', error);

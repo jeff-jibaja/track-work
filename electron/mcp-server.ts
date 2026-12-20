@@ -22,6 +22,7 @@ import { z } from 'zod';
 import type { DesktopDatabase } from './database';
 import type { WorkspaceScopePayload } from './bridge-model';
 import { DeletionConfirmationStore } from './mcp-confirmation';
+import { isAuthorizedMcpHeader } from './mcp-auth';
 
 export const MCP_SERVER_NAME = 'trackwork-mcp';
 export const MCP_SERVER_VERSION = '0.5.0';
@@ -55,7 +56,7 @@ export interface McpAuditEntry {
   readonly at: string;
   readonly tool: string;
   readonly requestId: string | number | null;
-  readonly outcome: 'received' | 'rate-limited';
+  readonly outcome: 'received' | 'rate-limited' | 'unauthorized';
 }
 
 /**
@@ -80,6 +81,12 @@ export interface McpServerContext {
    * never arguments). The desktop app appends it to `userData/mcp-audit.jsonl`.
    */
   readonly logMcpCall?: (entry: McpAuditEntry) => void;
+  /**
+   * Optional bearer token: when present, `/mcp` requires
+   * `Authorization: Bearer <token>`. Absent keeps the localhost-only mode for
+   * existing clients.
+   */
+  readonly requiredAuthToken?: string;
 }
 
 export interface McpServerHandle {
@@ -1402,6 +1409,25 @@ export async function startMcpServer(
 
   app.post('/mcp', async (req, res) => {
     const call = readToolCall(req.body);
+    const authToken = ctx.requiredAuthToken?.trim() ?? '';
+    if (authToken && !isAuthorizedMcpHeader(req.headers.authorization, authToken)) {
+      if (call && ctx.logMcpCall) {
+        ctx.logMcpCall({
+          at: new Date().toISOString(),
+          tool: call.name,
+          requestId: call.id,
+          outcome: 'unauthorized',
+        });
+      }
+      res.setHeader('WWW-Authenticate', 'Bearer realm="trackwork"');
+      res.status(401).json({
+        jsonrpc: '2.0',
+        error: { code: -32001, message: 'Unauthorized: missing or invalid MCP token.' },
+        id: call?.id ?? null,
+      });
+      return;
+    }
+
     const allowed = takeRateLimitSlot();
     if (call && ctx.logMcpCall) {
       ctx.logMcpCall({
