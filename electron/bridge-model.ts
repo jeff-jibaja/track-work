@@ -96,7 +96,10 @@ export interface ActivityEntryPayload {
 export interface AiProviderConfigPayload {
   readonly baseUrl: string;
   readonly model: string;
+  /** Always empty when loaded from the desktop database (keys stay in main). */
   readonly apiKey: string;
+  /** True when the main process holds a saved key for this provider. */
+  readonly hasApiKey?: boolean;
 }
 
 export interface AiSettingsPayload {
@@ -197,8 +200,16 @@ export type AgentCliName = 'claude' | 'opencode';
 export interface AgentConfigPayload {
   readonly workingDir: string;
   readonly cli: AgentCliName;
-  /** Let the CLI edit files and run commands without prompts (default true). */
+  /**
+   * Let the CLI edit files without prompts (default false). Headless runs
+   * cannot answer permission prompts; off means read-only.
+   */
   readonly autoApprove?: boolean;
+  /**
+   * Opt-in to allow shell commands (Bash). Only effective when autoApprove
+   * is also true (default false).
+   */
+  readonly allowCommands?: boolean;
 }
 
 export interface AgentDetectResultPayload {
@@ -216,8 +227,16 @@ export interface AgentRunRequestPayload {
   readonly timeoutMs?: number;
   /** Fase 2: continue this CLI session instead of starting a fresh one. */
   readonly resumeSessionId?: string | null;
-  /** Let the CLI edit files and run commands without prompts (default true). */
+  /**
+   * Let the CLI edit files without prompts (default false). Headless runs
+   * cannot answer permission prompts; off means read-only.
+   */
   readonly autoApprove?: boolean;
+  /**
+   * Opt-in to allow shell commands (Bash). Only effective when autoApprove
+   * is also true (default false).
+   */
+  readonly allowCommands?: boolean;
 }
 
 /** One streamed stdout line of an in-flight run (Fase 3). */
@@ -347,6 +366,10 @@ export interface TrackworkBridge {
     load(): Promise<AiSettingsPayload | null>;
     save(settings: AiSettingsPayload): Promise<void>;
     listOpenCodeModels(baseUrl: string, apiKey: string): Promise<readonly OpenCodeModelPayload[]>;
+    /** Lists Ollama tags through the main process (packaged renderer has no network egress). */
+    listOllamaModels(
+      baseUrl: string,
+    ): Promise<{ ok: boolean; status: number; bodyText: string }>;
   };
   readonly preferences: {
     getActiveProjectId(): Promise<string | null>;

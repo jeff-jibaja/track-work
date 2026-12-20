@@ -18,8 +18,16 @@ export interface AgentRunRequest {
   readonly timeoutMs?: number;
   /** Fase 2: continue this CLI session (blocker/resume loop). */
   readonly resumeSessionId?: string | null;
-  /** Let the CLI edit files and run commands without prompts (default true). */
+  /**
+   * Let the CLI edit files without prompts (default false). Headless runs
+   * cannot answer permission prompts; off means read-only.
+   */
   readonly autoApprove?: boolean;
+  /**
+   * Opt-in to allow shell commands (Bash). Only effective when autoApprove
+   * is also true (default false).
+   */
+  readonly allowCommands?: boolean;
 }
 
 /** Raw run outcome. Output parsing happens renderer-side (pure module). */

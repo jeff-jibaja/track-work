@@ -116,7 +116,33 @@ export function createPkcePair(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
-/** Decodes an id_token payload (JWT) to extract the account email. */
+/**
+ * Verifies the id_token signature and audience against Google's public keys
+ * and returns the account email. A decoded-but-unverified JWT payload must
+ * never be trusted, even when it arrives over the token endpoint.
+ */
+async function verifiedEmail(
+  client: OAuth2Client,
+  idToken: string | null | undefined,
+  clientId: string,
+): Promise<string | null> {
+  if (!idToken) {
+    return null;
+  }
+  try {
+    const ticket = await client.verifyIdToken({ idToken, audience: clientId });
+    const payload = ticket.getPayload();
+    return typeof payload?.email === 'string' ? payload.email : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decodes an id_token payload (JWT) to extract the account email WITHOUT
+ * verifying its signature. Kept for diagnostics only: never use it to make a
+ * trust decision. `connect()` uses `verifiedEmail` instead.
+ */
 export function emailFromIdToken(idToken: string | null | undefined): string | null {
   if (!idToken) {
     return null;
@@ -213,9 +239,12 @@ export class GoogleOAuthService {
   async connect(): Promise<OAuth2Client> {
     const config = loadOAuthConfig(this.userDataPath);
     const { verifier, challenge } = createPkcePair();
+    // CSRF protection: Google echoes this value on the loopback redirect and
+    // any request with a different state is ignored (see waitForCode).
+    const state = crypto.randomBytes(32).toString('base64url');
 
     const redirect = await this.withLoopbackServer(async (server, port) => {
-      const redirectUri = `http://127.0.0.1:${port}`;
+      const redirectUri = `http://127.0.0.1:${port}/callback`;
       const authUrl = new (google.auth.OAuth2)(config.clientId, config.clientSecret, redirectUri)
         .generateAuthUrl({
           access_type: 'offline',
@@ -224,17 +253,18 @@ export class GoogleOAuthService {
           code_challenge: challenge,
           // google-auth-library models this as an enum.
           code_challenge_method: CodeChallengeMethod.S256,
+          state,
         });
 
       await shell.openExternal(authUrl);
-      return await this.waitForCode(server);
+      return await this.waitForCode(server, state);
     });
 
     if (!redirect.ok) {
       throw new SyncError('auth-failed', redirect.reason ?? 'Authorization was cancelled.');
     }
 
-    const redirectUri = `http://127.0.0.1:${redirect.port}`;
+    const redirectUri = `http://127.0.0.1:${redirect.port}/callback`;
     const client = new google.auth.OAuth2(config.clientId, config.clientSecret, redirectUri);
     let exchanged;
     try {
@@ -248,7 +278,7 @@ export class GoogleOAuthService {
       );
     }
 
-    const email = emailFromIdToken(exchanged.tokens.id_token);
+    const email = await verifiedEmail(client, exchanged.tokens.id_token, config.clientId);
     this.writeTokens({
       refreshToken: exchanged.tokens.refresh_token ?? null,
       accessToken: exchanged.tokens.access_token ?? null,
@@ -335,12 +365,15 @@ export class GoogleOAuthService {
   }
 
   /**
-   * Waits for Google's redirect with `?code=…` (or `?error=…`) and answers
-   * with a tiny local page the user can close. Times out after 5 minutes.
+   * Waits for Google's redirect on `/callback` with a matching `state` and
+   * `?code=…` (or `?error=…`), answering with a tiny local page. Requests on
+   * other paths (favicon) or with a foreign state get 404/400 and the wait
+   * continues. Times out after 5 minutes.
    */
-  private waitForCode(server: Server): Promise<
-    { ok: true; code: string; port: number } | { ok: false; reason: string }
-  > {
+  private waitForCode(
+    server: Server,
+    expectedState: string,
+  ): Promise<{ ok: true; code: string; port: number } | { ok: false; reason: string }> {
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
         cleanup();
@@ -354,10 +387,38 @@ export class GoogleOAuthService {
 
       server.on('request', (request: IncomingMessage, response) => {
         const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+
+        if (url.pathname !== '/callback') {
+          response.writeHead(404, {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          response.end('Not found');
+          return;
+        }
+
         const error = url.searchParams.get('error');
         const code = url.searchParams.get('code');
+        const state = url.searchParams.get('state');
 
-        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        // A request that did not originate from our consent flow must not be
+        // able to complete (or abort) it: ignore it and keep waiting.
+        if (state !== expectedState) {
+          response.writeHead(400, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          response.end(
+            '<html><body><h2>TrackWork</h2><p>Invalid authorization response. ' +
+              'Return to the app and start the connection again.</p></body></html>',
+          );
+          return;
+        }
+
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
         response.end(
           error || !code
             ? '<html><body><h2>TrackWork</h2><p>Authorization was not completed. You can close this tab.</p></body></html>'

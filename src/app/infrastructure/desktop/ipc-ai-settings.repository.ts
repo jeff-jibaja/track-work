@@ -42,6 +42,7 @@ export class IpcAiSettingsRepository extends AiSettingsRepository {
             baseUrl: config?.baseUrl?.trim() || fallback.baseUrl,
             model: config?.model?.trim() || fallback.model,
             apiKey: config?.apiKey ?? '',
+            hasApiKey: config?.hasApiKey === true || Boolean(config?.apiKey?.trim()),
           },
         ];
       }),

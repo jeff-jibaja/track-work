@@ -32,6 +32,17 @@ files:
 asarUnpack:
   - node_modules/@journeyapps/sqlcipher/**
 npmRebuild: false
+# Electron Fuses: shrink what a packaged binary will do when launched by an
+# attacker or tampered with. `ELECTRON_RUN_AS_NODE`, NODE_OPTIONS and the
+# inspector are disabled; ASAR integrity/only-load-from-ASAR are enforced.
+# Kept off: grantFileProtocolExtraPrivileges (the renderer loads from file://).
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 mac:
   # Unsigned build: users must right-click -> Open on first launch (Gatekeeper).
   identity: null

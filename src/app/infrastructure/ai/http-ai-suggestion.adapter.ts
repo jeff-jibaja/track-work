@@ -61,7 +61,7 @@ export class HttpAiSuggestionAdapter extends AiSuggestionPort {
           { role: 'user', content: prompt },
         ],
       },
-      { Authorization: `Bearer ${config.apiKey}` },
+      config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey}` } : {},
     );
 
     const choices = isRecord(response) ? response['choices'] : null;
@@ -82,7 +82,7 @@ export class HttpAiSuggestionAdapter extends AiSuggestionPort {
         messages: [{ role: 'user', content: prompt }],
       },
       {
-        'x-api-key': config.apiKey,
+        ...(config.apiKey.trim() ? { 'x-api-key': config.apiKey } : {}),
         'anthropic-version': '2023-06-01',
         // Required for direct browser calls; the key never leaves this device.
         'anthropic-dangerous-direct-browser-access': 'true',

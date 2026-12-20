@@ -21,6 +21,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { DesktopDatabase } from './database';
 import type { WorkspaceScopePayload } from './bridge-model';
+import { DeletionConfirmationStore } from './mcp-confirmation';
 
 export const MCP_SERVER_NAME = 'trackwork-mcp';
 export const MCP_SERVER_VERSION = '0.5.0';
@@ -40,9 +41,28 @@ const MCP_INSTRUCTIONS = [
   'When you finish work on a task, call add-task-result with what you did, what you touched and the next step; list-task-results reads the history back.',
   'Subproject rules are enforced: both dates are required, the end must be on or after the start, the window must fit inside the parent, and a project that still holds tasks cannot become a container (move its tasks to the new subproject first).',
   'delete-project is destructive and cascades to everything inside it; confirm with the user before calling it.',
+  'Destructive tools (delete-project, delete-task, delete-subtask, delete-task-result) are two-phase: the first call returns status "confirmation_required" with a single-use token valid for 2 minutes. Only after the user confirms, repeat the SAME call with the SAME arguments plus confirmationToken to execute it.',
   'Writes reach the running app immediately (live invalidation), so never ask the user to move or complete cards by hand.',
 ].join(' ');
 export const DEFAULT_MCP_PORT = 5177;
+
+/** Hard cap per sliding minute; protects the local API from runaway loops. */
+export const MCP_RATE_LIMIT_PER_MINUTE = 120;
+export const MCP_RATE_LIMIT_WINDOW_MS = 60_000;
+
+/** Minimal audit trail of tool calls (never tool arguments or payloads). */
+export interface McpAuditEntry {
+  readonly at: string;
+  readonly tool: string;
+  readonly requestId: string | number | null;
+  readonly outcome: 'received' | 'rate-limited';
+}
+
+/**
+ * Shared across requests because the server is built per POST: a token minted
+ * by one HTTP request must be consumable by the next one.
+ */
+const deletionConfirmations = new DeletionConfirmationStore();
 
 export interface McpServerContext {
   readonly getDb: () => DesktopDatabase;
@@ -55,6 +75,11 @@ export interface McpServerContext {
   readonly notifyWorkspaceChanged: (scopes: readonly WorkspaceScopePayload[]) => void;
   /** Brings the main TrackWork window to the foreground, if one exists. */
   readonly focusMainWindow: () => void;
+  /**
+   * Optional audit sink: one line per `tools/call` (tool name + request id,
+   * never arguments). The desktop app appends it to `userData/mcp-audit.jsonl`.
+   */
+  readonly logMcpCall?: (entry: McpAuditEntry) => void;
 }
 
 export interface McpServerHandle {
@@ -198,6 +223,42 @@ function jsonResult(value: unknown, isError = false) {
     content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
     ...(isError ? { isError: true } : {}),
   };
+}
+
+type DeletableTool =
+  | 'delete-project'
+  | 'delete-task'
+  | 'delete-subtask'
+  | 'delete-task-result';
+
+/**
+ * Two-phase guard for destructive tools: without a token it mints one and
+ * returns the `confirmation_required` payload; with a valid token it returns
+ * `null` so the handler can perform the deletion.
+ */
+function requireDeletionConfirmation(
+  tool: DeletableTool,
+  args: Readonly<Record<string, unknown>>,
+  summary: string,
+  confirmationToken: string | undefined,
+): ReturnType<typeof jsonResult> | null {
+  if (!confirmationToken) {
+    const { token, expiresInSeconds } = deletionConfirmations.create(tool, args, summary);
+    return jsonResult({
+      status: 'confirmation_required',
+      token,
+      summary,
+      expiresInSeconds,
+      hint:
+        'Confirm with the user, then repeat the same call with the same ' +
+        'arguments plus confirmationToken.',
+    });
+  }
+  const check = deletionConfirmations.consume(confirmationToken, tool, args);
+  if (!check.ok) {
+    return jsonResult({ status: 'error', error: check.reason }, true);
+  }
+  return null;
 }
 
 /**
@@ -506,10 +567,27 @@ function buildServer(ctx: McpServerContext): McpServer {
     'delete-task',
     {
       title: 'Delete task',
-      description: 'Delete a task (its subtasks cascade in SQLite)',
-      inputSchema: { taskId: z.string().min(1).describe('Task ID to delete') },
+      description:
+        'Delete a task (its subtasks cascade in SQLite). Two-phase: first call returns confirmation_required with a token; repeat with confirmationToken to execute.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID to delete'),
+        confirmationToken: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Token from the confirmation_required response for this exact deletion'),
+      },
     },
-    async ({ taskId }) => {
+    async ({ taskId, confirmationToken }) => {
+      const blocked = requireDeletionConfirmation(
+        'delete-task',
+        { taskId },
+        `Delete task ${taskId} and its subtasks`,
+        confirmationToken,
+      );
+      if (blocked) {
+        return blocked;
+      }
       try {
         const existing = await ctx.getDb().get('SELECT id FROM tasks WHERE id = ?', taskId);
         if (!existing) {
@@ -784,10 +862,26 @@ function buildServer(ctx: McpServerContext): McpServer {
     {
       title: 'Delete project',
       description:
-        'Delete a project with everything inside it: subprojects, tasks, subtasks, task results, notes, attachments, activity and alerts. Destructive and not recoverable from the app; confirm with the user first.',
-      inputSchema: { projectId: z.string().min(1).describe('Project ID to delete') },
+        'Delete a project with everything inside it: subprojects, tasks, subtasks, task results, notes, attachments, activity and alerts. Destructive and not recoverable from the app. Two-phase: first call returns confirmation_required with a token; repeat with confirmationToken to execute after the user confirms.',
+      inputSchema: {
+        projectId: z.string().min(1).describe('Project ID to delete'),
+        confirmationToken: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Token from the confirmation_required response for this exact deletion'),
+      },
     },
-    async ({ projectId }) => {
+    async ({ projectId, confirmationToken }) => {
+      const blocked = requireDeletionConfirmation(
+        'delete-project',
+        { projectId },
+        `Delete project ${projectId} with its whole subtree`,
+        confirmationToken,
+      );
+      if (blocked) {
+        return blocked;
+      }
       try {
         const db = ctx.getDb();
         const existing = await db.get('SELECT id FROM projects WHERE id = ?', projectId);
@@ -1043,10 +1137,27 @@ function buildServer(ctx: McpServerContext): McpServer {
     'delete-subtask',
     {
       title: 'Delete subtask',
-      description: 'Delete one subtask. Its attachments cascade in SQLite.',
-      inputSchema: { subtaskId: z.string().min(1).describe('Subtask ID to delete') },
+      description:
+        'Delete one subtask. Its attachments cascade in SQLite. Two-phase: first call returns confirmation_required with a token; repeat with confirmationToken to execute.',
+      inputSchema: {
+        subtaskId: z.string().min(1).describe('Subtask ID to delete'),
+        confirmationToken: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Token from the confirmation_required response for this exact deletion'),
+      },
     },
-    async ({ subtaskId }) => {
+    async ({ subtaskId, confirmationToken }) => {
+      const blocked = requireDeletionConfirmation(
+        'delete-subtask',
+        { subtaskId },
+        `Delete subtask ${subtaskId}`,
+        confirmationToken,
+      );
+      if (blocked) {
+        return blocked;
+      }
       try {
         const existing = await ctx.getDb().get('SELECT id FROM subtasks WHERE id = ?', subtaskId);
         if (!existing) {
@@ -1145,12 +1256,27 @@ function buildServer(ctx: McpServerContext): McpServer {
     'delete-task-result',
     {
       title: 'Delete task result',
-      description: 'Delete one result entry from a task',
+      description:
+        'Delete one result entry from a task. Two-phase: first call returns confirmation_required with a token; repeat with confirmationToken to execute.',
       inputSchema: {
         resultId: z.string().min(1).describe('Result ID to delete'),
+        confirmationToken: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Token from the confirmation_required response for this exact deletion'),
       },
     },
-    async ({ resultId }) => {
+    async ({ resultId, confirmationToken }) => {
+      const blocked = requireDeletionConfirmation(
+        'delete-task-result',
+        { resultId },
+        `Delete task result ${resultId}`,
+        confirmationToken,
+      );
+      if (blocked) {
+        return blocked;
+      }
       try {
         const existing = await ctx.getDb().get(
           'SELECT id FROM task_results WHERE id = ?',
@@ -1219,6 +1345,36 @@ function buildServer(ctx: McpServerContext): McpServer {
   return server;
 }
 
+/** Extracts the `tools/call` name/id from a JSON-RPC body (single or batch). */
+function readToolCall(
+  body: unknown,
+): { readonly name: string; readonly id: string | number | null } | null {
+  const messages = Array.isArray(body) ? body : [body];
+  for (const message of messages) {
+    if (!message || typeof message !== 'object') {
+      continue;
+    }
+    const record = message as Record<string, unknown>;
+    if (record['method'] !== 'tools/call') {
+      continue;
+    }
+    const params = record['params'];
+    const name =
+      params && typeof params === 'object'
+        ? (params as Record<string, unknown>)['name']
+        : null;
+    if (typeof name !== 'string' || !name) {
+      continue;
+    }
+    const rawId = record['id'];
+    return {
+      name,
+      id: typeof rawId === 'string' || typeof rawId === 'number' ? rawId : null,
+    };
+  }
+  return null;
+}
+
 /**
  * Starts the MCP HTTP server bound to 127.0.0.1. Never throws into app
  * startup for a port conflict — callers should treat a rejected promise as
@@ -1230,7 +1386,43 @@ export async function startMcpServer(
 ): Promise<McpServerHandle> {
   const app = createMcpExpressApp();
 
+  // Sliding-window rate limit. The server is local-only, but a runaway agent
+  // loop must not be able to hammer the database thousands of times a minute.
+  let windowStartedAt = Date.now();
+  let requestsInWindow = 0;
+  const takeRateLimitSlot = (): boolean => {
+    const now = Date.now();
+    if (now - windowStartedAt >= MCP_RATE_LIMIT_WINDOW_MS) {
+      windowStartedAt = now;
+      requestsInWindow = 0;
+    }
+    requestsInWindow += 1;
+    return requestsInWindow <= MCP_RATE_LIMIT_PER_MINUTE;
+  };
+
   app.post('/mcp', async (req, res) => {
+    const call = readToolCall(req.body);
+    const allowed = takeRateLimitSlot();
+    if (call && ctx.logMcpCall) {
+      ctx.logMcpCall({
+        at: new Date().toISOString(),
+        tool: call.name,
+        requestId: call.id,
+        outcome: allowed ? 'received' : 'rate-limited',
+      });
+    }
+    if (!allowed) {
+      res.status(429).json({
+        jsonrpc: '2.0',
+        error: {
+          code: -32000,
+          message: `Rate limit exceeded: max ${MCP_RATE_LIMIT_PER_MINUTE} MCP requests per minute.`,
+        },
+        id: call?.id ?? null,
+      });
+      return;
+    }
+
     const server = buildServer(ctx);
     try {
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

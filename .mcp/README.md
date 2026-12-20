@@ -45,17 +45,17 @@ The server only starts while the TrackWork Electron app is running
 | `get-status` | Fully working | Real app + AI status from the open database. |
 | `create-project` | Fully working | Inserts a project; with `parentId` it creates a subproject. Subprojects require both dates, an ordered window inside the parent, and a parent with no tasks of its own. |
 | `update-project` | Fully working | Edits `title`, `description` (Markdown), `startDate`, `endDate` (`null` = open ended) and/or `measurement`. Refuses to shrink a window outside its subprojects. |
-| `delete-project` | Fully working | Removes the project subtree deepest-first (subprojects, tasks, subtasks, results, notes, attachments, activity, alerts). Destructive. |
+| `delete-project` | Fully working | Removes the project subtree deepest-first (subprojects, tasks, subtasks, results, notes, attachments, activity, alerts). Destructive: two-phase, first call returns `confirmation_required` + token. |
 | `create-task` | Fully working | Inserts a real row into `tasks`; returns an error (not a fake success) on an invalid `projectId`. Accepts an optional Markdown `note` (task details). |
 | `update-task` | Fully working | Edits `title`, `note` (Markdown task details), `status` (`todo`/`progress`/`done`) and/or `points` of an existing task. |
-| `delete-task` | Fully working | Removes a task; its subtasks cascade in SQLite. |
+| `delete-task` | Fully working | Removes a task; its subtasks cascade in SQLite. Destructive: two-phase. |
 | `move-task` | Fully working | Reassigns a task to another project (and keeps its results' project reference in sync). |
 | `create-subtask` | Fully working | Breaks a task into a subtask (category, status, points, optional dates). Positions append at the end. |
 | `update-subtask` | Fully working | Edits title, points, category, status, dates, position, or moves it to another task (`taskId`). |
-| `delete-subtask` | Fully working | Removes one subtask; its attachments cascade. |
+| `delete-subtask` | Fully working | Removes one subtask; its attachments cascade. Destructive: two-phase. |
 | `add-task-result` | Fully working | Appends a result entry (what was done / touched) to a task, max 2000 chars. |
 | `list-task-results` | Fully working | Reads the results of one task, newest first. |
-| `delete-task-result` | Fully working | Deletes one result entry. |
+| `delete-task-result` | Fully working | Deletes one result entry. Destructive: two-phase. |
 | `suggest-tasks` | Status-only | Reports whether AI is configured. Does not actually call an AI provider yet — that logic lives in the renderer (`project-ai-suggestions.store`) and isn't reachable from the main process. |
 | `open-ai-settings` | Partial | Focuses the TrackWork window. Does not yet open the AI Settings modal itself (no IPC wired for that). |
 
@@ -106,6 +106,16 @@ so each card keeps a clear work history.
 ## Security
 
 - No auth (`localhost`-only by design, matching a trusted-dev-machine threat model).
+- **Two-phase destructive tools:** `delete-project`, `delete-task`,
+  `delete-subtask` and `delete-task-result` never delete on the first call.
+  They answer `status: "confirmation_required"` with a single-use token valid
+  for 2 minutes, bound to that tool and those exact arguments. Repeat the same
+  call with `confirmationToken` only after the user confirms.
+- **Rate limit:** 120 requests per sliding minute per process (HTTP 429 with a
+  JSON-RPC error when exceeded), so a runaway agent loop cannot hammer the DB.
+- **Audit trail:** every `tools/call` appends one line to
+  `userData/mcp-audit.jsonl` (`at`, `tool`, `requestId`, `received` /
+  `rate-limited`). Tool arguments and payloads are never logged.
 - AI provider credentials (`apiKey`, `baseUrl`) are **never** read by the MCP
   server — only the active provider name and model are exposed.
 - Notes are deliberately **not** exposed as tools or resources: their bodies
@@ -118,5 +128,7 @@ temp SQLite database (not real app data): MCP `initialize`, `tools/list`,
 `resources/list`, `resources/read`, and `tools/call` for `get-status`,
 project/subproject creation (including the missing-end-date, out-of-parent and
 parent-holds-tasks error paths), tasks, subtasks (including the half-dates
-error path), project window shrinking and subtree deletion — all verified
-over real HTTP using the compiled module under Electron's Node, not mocks.
+error path), project window shrinking and the two-phase destructive flow
+(`confirmation_required` token, then the confirmed subtree deletion) — all
+verified over real HTTP using the compiled module under Electron's Node, not
+mocks.

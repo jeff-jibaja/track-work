@@ -80,8 +80,22 @@ import { ModalComponent } from '../../../../shared/ui/modal/modal';
             (change)="autoApprove.set($any($event.target).checked)"
           />
           <span class="field__check-text">
-            Let the agent edit files and run commands in the working directory. Headless runs cannot
+            Let the agent create and edit files in the working directory. Headless runs cannot
             answer permission prompts; off means read-only.
+          </span>
+        </label>
+
+        <label class="field field--check">
+          <input
+            class="field__check"
+            type="checkbox"
+            [checked]="allowCommands()"
+            [disabled]="!autoApprove()"
+            (change)="allowCommands.set($any($event.target).checked)"
+          />
+          <span class="field__check-text">
+            Allow the agent to run shell commands (Bash). Only enable this if you trust the task
+            content; off keeps it to read/edit files.
           </span>
         </label>
 
@@ -122,8 +136,8 @@ export class AgentConfigModalComponent {
   protected readonly clis = AGENT_CLIS;
   protected readonly workingDir = signal(this.initial()?.workingDir ?? '');
   protected readonly cli = signal<AgentCli>(this.initial()?.cli ?? 'claude');
-  /** On by default: a read-only executor cannot implement anything. */
-  protected readonly autoApprove = signal(this.initial()?.autoApprove !== false);
+  protected readonly autoApprove = signal(this.initial()?.autoApprove === true);
+  protected readonly allowCommands = signal(this.initial()?.allowCommands === true);
   protected readonly error = signal<string | null>(null);
   protected readonly desktopAvailable = this.agent.available;
   protected readonly picking = signal(false);
@@ -156,6 +170,7 @@ export class AgentConfigModalComponent {
       workingDir,
       cli: this.cli(),
       autoApprove: this.autoApprove(),
+      allowCommands: this.autoApprove() && this.allowCommands(),
     });
     this.saved.emit();
     this.closed.emit();

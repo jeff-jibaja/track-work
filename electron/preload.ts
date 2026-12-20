@@ -66,6 +66,8 @@ const bridge: TrackworkBridge = {
     save: (settings) => ipcRenderer.invoke('ai-settings:save', settings),
     listOpenCodeModels: (baseUrl, apiKey) =>
       ipcRenderer.invoke('ai-settings:list-opencode-models', baseUrl, apiKey),
+    listOllamaModels: (baseUrl) =>
+      ipcRenderer.invoke('ai-settings:list-ollama-models', baseUrl),
   },
   preferences: {
     getActiveProjectId: () => ipcRenderer.invoke('preferences:getActiveProjectId'),

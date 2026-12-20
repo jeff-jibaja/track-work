@@ -497,9 +497,10 @@ export class AgentRunStore {
       timeoutMs,
       // Fase 2: resume the captured session when continuing a blocked run.
       resumeSessionId: options.freshRun ? null : record.sessionId,
-      // The executor must be able to write/run: headless CLIs cannot answer
-      // permission prompts (only an explicit `false` in the config disables it).
-      autoApprove: config.autoApprove !== false,
+      // The executor must be able to write: headless CLIs cannot answer
+      // permission prompts (only an explicit `true` in the config enables it).
+      autoApprove: config.autoApprove === true,
+      allowCommands: config.allowCommands === true,
     });
 
     unsubscribe();

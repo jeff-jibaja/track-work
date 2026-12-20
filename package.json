@@ -36,7 +36,7 @@
     "@tiptap/extension-task-list": "^2.27.3",
     "@tiptap/pm": "^2.27.3",
     "@tiptap/starter-kit": "^2.27.3",
-    "dompurify": "^3.4.18",
+    "dompurify": "^3.5.1",
     "exceljs": "^4.4.0",
     "googleapis": "^190.0.0",
     "idb": "^8.0.4",
@@ -63,5 +63,9 @@
     "typescript": "~6.0.2",
     "vitest": "^5.0.0",
     "wait-on": "^9.5.1"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "unzipper": "0.12.5"
   }
 }

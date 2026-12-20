@@ -107,7 +107,8 @@ export class AgentRunnerService {
       String(request.prompt ?? ''),
       {
         resumeSessionId: request.resumeSessionId ?? null,
-        autoApprove: request.autoApprove !== false,
+        autoApprove: request.autoApprove === true,
+        allowCommands: request.allowCommands === true,
       },
     );
     const timeoutMs =

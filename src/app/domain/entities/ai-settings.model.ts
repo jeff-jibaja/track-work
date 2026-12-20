@@ -14,6 +14,11 @@ export interface AiProviderConfig {
   readonly baseUrl: string;
   readonly model: string;
   readonly apiKey: string;
+  /**
+   * Desktop only: the main process holds a saved key that is never sent to
+   * the renderer. Web builds keep the real key in `apiKey` instead.
+   */
+  readonly hasApiKey?: boolean;
 }
 
 export interface AiSettings {
@@ -85,5 +90,7 @@ export function isAiProviderConfigured(
     return false;
   }
 
-  return providerDefinition(provider).requiresKey ? config.apiKey.trim().length > 0 : true;
+  return providerDefinition(provider).requiresKey
+    ? config.apiKey.trim().length > 0 || config.hasApiKey === true
+    : true;
 }

@@ -58,7 +58,7 @@ export class HttpProjectTaskAdapter extends ProjectTaskSuggestionPort {
         temperature: 0.4,
         messages: conversation,
       },
-      { Authorization: `Bearer ${config.apiKey}` },
+      config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey}` } : {},
     );
 
     const choices = isRecord(response) ? response['choices'] : null;
@@ -88,7 +88,7 @@ export class HttpProjectTaskAdapter extends ProjectTaskSuggestionPort {
         messages: turns,
       },
       {
-        'x-api-key': config.apiKey,
+        ...(config.apiKey.trim() ? { 'x-api-key': config.apiKey } : {}),
         'anthropic-version': '2023-06-01',
         // Required for direct browser calls; the key never leaves this device.
         'anthropic-dangerous-direct-browser-access': 'true',

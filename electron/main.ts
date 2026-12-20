@@ -1,7 +1,19 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage, screen, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Notification,
+  powerMonitor,
+  safeStorage,
+  screen,
+  session,
+  shell,
+} from 'electron';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type {
   ActivityEntryPayload,
   AgentConfigPayload,
@@ -24,6 +36,14 @@ import type {
 } from './bridge-model';
 import { AgentRunnerService } from './agent-runner';
 import {
+  isAllowedAiTarget,
+  isLoopbackHttpUrl,
+  providerAuthHeaders,
+  redactAiProvider,
+  resolveSavedApiKey,
+  sanitizeAiForwardHeaders,
+} from './ai-egress';
+import {
   DesktopDatabase,
   getMeta,
   openDatabase,
@@ -32,20 +52,48 @@ import {
   SCHEMA_VERSION,
   setMeta,
 } from './database';
-import { type McpServerHandle, startMcpServer } from './mcp-server';
+import { type McpServerHandle, type McpAuditEntry, startMcpServer } from './mcp-server';
 import { GoogleOAuthService, type TokenCipher } from './oauth';
 import { DriveSyncService } from './sync';
 
 const KEY_FILE = 'key.bin';
 const DB_FILE = 'track-work.sqlite';
 
-/** Headers the AI proxy forwards to providers (auth + Anthropic specifics). */
-const AI_PROXY_ALLOWED_HEADERS = new Set([
-  'authorization',
-  'x-api-key',
-  'anthropic-version',
-  'anthropic-dangerous-direct-browser-access',
-]);
+/**
+ * Strict CSP for the packaged renderer, served as a response header so it is
+ * enforced together with the meta policy in index.html. The renderer talks to
+ * the main process over IPC only (AI calls, Ollama catalog, sync); it never
+ * needs direct network egress. The dev server keeps the looser policy for HMR.
+ */
+const PACKAGED_CSP = [
+  "default-src 'self' file:",
+  "script-src 'self' file:",
+  "style-src 'self' file: 'unsafe-inline'",
+  "img-src 'self' file: blob: data:",
+  "font-src 'self' file: data:",
+  "connect-src 'self'",
+  "media-src 'self' file: blob: data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+function installStrictContentSecurityPolicy(): void {
+  if (process.env['TRACKWORK_DEV_SERVER']) {
+    return;
+  }
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const responseHeaders: Record<string, string[]> = {};
+    for (const [name, values] of Object.entries(details.responseHeaders ?? {})) {
+      if (name.toLowerCase() !== 'content-security-policy') {
+        responseHeaders[name] = values;
+      }
+    }
+    responseHeaders['Content-Security-Policy'] = [PACKAGED_CSP];
+    callback({ responseHeaders });
+  });
+}
 
 // Set before anything touches userData: safeStorage encrypts key.bin against
 // the app identity, so dev and packaged builds must share the same name or a
@@ -327,6 +375,64 @@ function loadRenderer(window: BrowserWindow, query?: Record<string, string>): vo
   }
 }
 
+/**
+ * Hardening helpers: prevent child windows from loading external URLs and
+ * block webview injection. A target=_blank link must never spawn a window
+ * that inherits the preload / context isolation of the renderer.
+ */
+function isAppOrigin(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    if (process.env['TRACKWORK_DEV_SERVER']) {
+      const devUrl = new URL(process.env['TRACKWORK_DEV_SERVER']);
+      return url.origin === devUrl.origin;
+    }
+    if (url.protocol !== 'file:') {
+      return false;
+    }
+    // Only the packaged renderer bundle is internal: a Markdown link to an
+    // arbitrary `file:///...` must not navigate the privileged app window.
+    const root = path.resolve(__dirname, '..', '..', 'dist', 'track-work', 'browser');
+    const target = path.resolve(
+      fileURLToPath(new URL(`${url.protocol}//${url.host}${url.pathname}`)),
+    );
+    return target === root || target.startsWith(root + path.sep);
+  } catch {
+    return false;
+  }
+}
+
+function openExternalHttp(rawUrl: string): void {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return;
+  }
+  if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:') {
+    void shell.openExternal(url.toString());
+  }
+}
+
+function hardenWindow(window: BrowserWindow): void {
+  // target=_blank (or JS window.open) → open in browser, deny creation.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    openExternalHttp(url);
+    return { action: 'deny' };
+  });
+  // Back/forward / location.href navigation → block if external.
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!isAppOrigin(url)) {
+      event.preventDefault();
+      openExternalHttp(url);
+    }
+  });
+  // <webview> injection → always blocked.
+  window.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
+}
+
 /** Creates the mini progress widget window (bottom-right, frameless, always-on-top). */
 function createWidgetWindow(): void {
   if (widgetWindow && !widgetWindow.isDestroyed()) {
@@ -384,6 +490,7 @@ function createWidgetWindow(): void {
     }
   });
 
+  hardenWindow(window);
   loadRenderer(window, { widget: '1' });
 }
 
@@ -596,6 +703,114 @@ function broadcastWorkspaceChanged(
     if (!window.isDestroyed()) {
       window.webContents.send('workspace:changed', { scopes, origin });
     }
+  }
+}
+
+/**
+ * Append-only MCP audit trail in `userData/mcp-audit.jsonl`: one JSON line per
+ * `tools/call` (tool name + request id, never arguments). Best effort: a
+ * logging failure must never break the tool call itself.
+ */
+function appendMcpAudit(entry: McpAuditEntry): void {
+  try {
+    fs.appendFileSync(
+      path.join(app.getPath('userData'), 'mcp-audit.jsonl'),
+      `${JSON.stringify(entry)}\n`,
+      'utf8',
+    );
+  } catch (error) {
+    console.error('[mcp] could not append audit entry:', error);
+  }
+}
+
+/** Shape of one provider as persisted in the `ai_settings` JSON column. */
+interface StoredAiProvider {
+  readonly baseUrl?: unknown;
+  readonly model?: unknown;
+  readonly apiKey?: unknown;
+}
+
+interface StoredAiSettings {
+  readonly active: string;
+  readonly providers: Readonly<Record<string, StoredAiProvider>>;
+}
+
+function parseStoredAiSettings(row: AiSettingsRow | undefined): StoredAiSettings | null {
+  if (!row || typeof row.providers !== 'string') {
+    return null;
+  }
+  try {
+    const providers = JSON.parse(row.providers) as unknown;
+    if (!providers || typeof providers !== 'object' || Array.isArray(providers)) {
+      return null;
+    }
+    return {
+      active: typeof row.active === 'string' ? row.active : '',
+      providers: providers as Record<string, StoredAiProvider>,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function loadStoredAiSettings(): Promise<StoredAiSettings | null> {
+  try {
+    const row = (await requireDb().get(
+      'SELECT active, providers FROM ai_settings WHERE id = 1',
+    )) as AiSettingsRow | undefined;
+    return parseStoredAiSettings(row);
+  } catch {
+    return null;
+  }
+}
+
+function storedProviderKey(
+  provider: StoredAiProvider | undefined,
+): string {
+  return provider && typeof provider.apiKey === 'string' ? provider.apiKey.trim() : '';
+}
+
+/**
+ * Lists a local Ollama install's tags in the main process so the packaged
+ * renderer needs no network egress. Only loopback targets, or the base URL
+ * saved for the active Ollama provider, are accepted.
+ */
+async function fetchOllamaTags(
+  baseUrl: string,
+): Promise<{ ok: boolean; status: number; bodyText: string }> {
+  if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
+    return { ok: false, status: 0, bodyText: '' };
+  }
+  const base = baseUrl.trim().replace(/\/+$/, '');
+  let target: URL;
+  try {
+    target = new URL(`${base}/api/tags`);
+  } catch {
+    return { ok: false, status: 0, bodyText: '' };
+  }
+
+  let allowed = isLoopbackHttpUrl(target.toString());
+  if (!allowed) {
+    const stored = await loadStoredAiSettings();
+    const active = stored ? stored.providers[stored.active] : undefined;
+    allowed =
+      stored?.active === 'ollama' &&
+      typeof active?.baseUrl === 'string' &&
+      isAllowedAiTarget(target.toString(), active.baseUrl);
+  }
+  if (!allowed) {
+    return { ok: false, status: 0, bodyText: '' };
+  }
+
+  try {
+    const response = await fetch(target.toString(), {
+      headers: { Accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8_000),
+    });
+    return { ok: response.ok, status: response.status, bodyText: await response.text() };
+  } catch {
+    return { ok: false, status: 0, bodyText: '' };
   }
 }
 
@@ -936,36 +1151,84 @@ function registerIpcHandlers(): void {
     const row = (await requireDb().get(
       'SELECT active, providers FROM ai_settings WHERE id = 1',
     )) as AiSettingsRow | undefined;
+    const stored = parseStoredAiSettings(row);
+    if (!stored) {
+      return null;
+    }
 
-    return row
-      ? {
-          active: row.active,
-          providers: JSON.parse(row.providers) as AiSettingsPayload['providers'],
-        }
-      : null;
+    // Stored keys never cross IPC: the renderer only learns whether one is
+    // saved. The main process injects it when proxying provider requests.
+    const providers: Record<string, ReturnType<typeof redactAiProvider>> = {};
+    for (const [id, provider] of Object.entries(stored.providers)) {
+      providers[id] = redactAiProvider(provider);
+    }
+    return { active: stored.active, providers };
   });
 
   ipcMain.handle('ai-settings:save', async (_event, settings: AiSettingsPayload): Promise<void> => {
+    // An empty incoming key means "keep the saved one": the renderer never
+    // receives the stored key, so it cannot echo it back on every save.
+    const previous = parseStoredAiSettings(
+      (await requireDb().get(
+        'SELECT active, providers FROM ai_settings WHERE id = 1',
+      )) as AiSettingsRow | undefined,
+    );
+    const merged: Record<string, { baseUrl: string; model: string; apiKey: string }> = {};
+    const incoming = settings?.providers && typeof settings.providers === 'object'
+      ? settings.providers
+      : {};
+    for (const [id, config] of Object.entries(incoming)) {
+      if (!config || typeof config !== 'object') {
+        continue;
+      }
+      const baseUrl = typeof config.baseUrl === 'string' ? config.baseUrl : '';
+      const previousConfig = previous?.providers[id];
+      const previousBaseUrl =
+        typeof previousConfig?.baseUrl === 'string' ? previousConfig.baseUrl : '';
+      merged[id] = {
+        baseUrl,
+        model: typeof config.model === 'string' ? config.model : '',
+        apiKey: resolveSavedApiKey(
+          baseUrl,
+          typeof config.apiKey === 'string' ? config.apiKey : '',
+          previousBaseUrl,
+          storedProviderKey(previousConfig),
+        ),
+      };
+    }
     await requireDb().run(
       `INSERT INTO ai_settings (id, active, providers) VALUES (1, ?, ?)
        ON CONFLICT(id) DO UPDATE SET active = excluded.active, providers = excluded.providers`,
-      settings.active,
-      JSON.stringify(settings.providers),
+      typeof settings?.active === 'string' ? settings.active : '',
+      JSON.stringify(merged),
     );
   });
 
   ipcMain.handle(
     'ai-settings:list-opencode-models',
-    async (_event, baseUrl: string, apiKey: string): Promise<readonly OpenCodeModelPayload[]> =>
-      fetchOpenCodeModels(baseUrl, apiKey),
+    async (_event, baseUrl: string, apiKey: string): Promise<readonly OpenCodeModelPayload[]> => {
+      let key = typeof apiKey === 'string' ? apiKey.trim() : '';
+      if (!key) {
+        const stored = await loadStoredAiSettings();
+        key = storedProviderKey(stored?.providers['opencode']);
+      }
+      return fetchOpenCodeModels(baseUrl, key);
+    },
+  );
+
+  ipcMain.handle(
+    'ai-settings:list-ollama-models',
+    async (_event, baseUrl: string): Promise<{ ok: boolean; status: number; bodyText: string }> =>
+      fetchOllamaTags(baseUrl),
   );
 
   // ---- AI provider proxy ---------------------------------------------------
   // Providers such as OpenAI, Anthropic or Zhipu never answer the browser
   // preflight, so a renderer fetch is CORS-rejected inside the shell. The
   // main process (Node) has no CORS: it performs the POST and returns the raw
-  // status + body. Only http(s) targets and an allowlist of headers are
-  // accepted; `status: 0` reports an unreachable endpoint.
+  // status + body. Targets are restricted to the configured active provider's
+  // base URL, and auth headers are injected here (renderer headers ignored);
+  // `status: 0` reports an unreachable or rejected endpoint.
 
   ipcMain.handle(
     'request:postJson',
@@ -976,25 +1239,26 @@ function registerIpcHandlers(): void {
       headers: Readonly<Record<string, string>>,
       timeoutMs: number,
     ): Promise<{ ok: boolean; status: number; bodyText: string }> => {
-      let target: URL;
-      try {
-        target = new URL(url);
-      } catch {
-        return { ok: false, status: 0, bodyText: '' };
-      }
-      if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+      const stored = await loadStoredAiSettings();
+      const active = stored ? stored.providers[stored.active] : undefined;
+      const baseUrl = active && typeof active.baseUrl === 'string' ? active.baseUrl : '';
+      if (
+        !stored ||
+        !active ||
+        typeof url !== 'string' ||
+        !baseUrl ||
+        !isAllowedAiTarget(url, baseUrl)
+      ) {
         return { ok: false, status: 0, bodyText: '' };
       }
 
+      const target = new URL(url);
       const safeHeaders: Record<string, string> = {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...sanitizeAiForwardHeaders(headers),
+        ...providerAuthHeaders(stored.active, storedProviderKey(active)),
       };
-      for (const [name, value] of Object.entries(headers ?? {})) {
-        if (AI_PROXY_ALLOWED_HEADERS.has(name.toLowerCase()) && typeof value === 'string') {
-          safeHeaders[name] = value;
-        }
-      }
 
       const timeout = Math.min(Math.max(timeoutMs || 60_000, 1_000), 180_000);
       try {
@@ -1538,7 +1802,8 @@ function toAgentConfigPayload(value: unknown): AgentConfigPayload | null {
   return {
     workingDir: workingDir.trim(),
     cli: cli === 'opencode' ? 'opencode' : 'claude',
-    autoApprove: record['autoApprove'] !== false,
+    autoApprove: record['autoApprove'] === true,
+    allowCommands: record['allowCommands'] === true,
   };
 }
 
@@ -1558,6 +1823,9 @@ function createWindow(): void {
   });
 
   mainWindow = window;
+
+  // Hardening: block external navigation, child windows and webview injection.
+  hardenWindow(window);
 
   // Mini progress widget: create on minimize, destroy on restore/show/close.
   window.on('minimize', () => createWidgetWindow());
@@ -1606,6 +1874,7 @@ function createWindow(): void {
 app
   .whenReady()
   .then(async () => {
+    installStrictContentSecurityPolicy();
     dbPassword = await resolveDatabasePassword();
     db = await openDatabase(path.join(app.getPath('userData'), DB_FILE), dbPassword);
     registerIpcHandlers();
@@ -1620,6 +1889,7 @@ app
       getDb: requireDb,
       getAppVersion: () => app.getVersion(),
       notifyWorkspaceChanged: (scopes) => broadcastWorkspaceChanged(scopes, 'mcp'),
+      logMcpCall: appendMcpAudit,
       focusMainWindow: () => {
         if (mainWindow) {
           if (mainWindow.isMinimized()) {

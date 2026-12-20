@@ -31,7 +31,11 @@ requeridos”) sobre los tres repos de Vida Ley.
 **Sidebar → AI settings**: proveedor, endpoint, API key y modelo. Para Zhipu el
 endpoint es `https://open.bigmodel.cn/api/paas/v4` y el modelo de prueba
 `glm-4.5-flash`. Las llamadas salen por el proceso principal de Electron, así que
-no dependen de CORS.
+no dependen de CORS; ese proxy solo acepta URLs del endpoint configurado para el
+proveedor activo y añade la clave desde el proceso principal. En la app de
+escritorio la clave se guarda en la base cifrada y nunca se devuelve al renderer:
+si editas el modal, deja el campo vacío para conservarla (cambiarla de origen
+exige introducirla de nuevo).
 
 ## 4. Configurar el agente del proyecto
 
@@ -40,8 +44,14 @@ En el detalle de la tarea → **Agent settings** (o desde el modal de ejecución
 - **Working directory**: la carpeta donde opera el agente. Para Vida Ley:
   `/Volumes/work/Developer/work/Efitec/Copia de Vida Ley`.
 - **CLI agent**: `claude` u `opencode`.
-- **Auto-approve**: activo por defecto. Los runs headless no pueden responder
-  prompts de permisos; si lo desactivas, el agente solo podrá leer.
+- **Auto-approve**: desactivado por defecto; sin él el agente solo puede leer.
+  Actívalo para que pueda crear y editar archivos en el working directory.
+- **Allow shell commands (Bash)**: desactivado por defecto. Solo se habilita si
+  Auto-approve está activo; concede `Bash` en Claude y `--auto` en OpenCode
+  (OpenCode sin `--auto` usa los permisos de `opencode.json` del proyecto). No
+  lo actives si la tarea o sus notas pudieron ser escritas por otra herramienta
+  (p. ej. un agente externo vía MCP): el contenido de la tarea se envía al
+  prompt dentro de bloques `UNTRUSTED_DATA` y debe tratarse solo como datos.
 
 ## 5. Lanzar el agente
 
@@ -75,7 +85,7 @@ En el detalle de la tarea → **Agent settings** (o desde el modal de ejecución
 | Bug | Síntoma | Causa | Solución |
 | --- | --- | --- | --- |
 | #1 | “Could not reach the provider” con la clave válida | CORS: los proveedores no devuelven cabeceras para `fetch` desde el renderer | Proxy `request:postJson` en el proceso principal |
-| #2 | El agente decía “DONE” sin escribir nada | Los runs headless no pueden aceptar permisos; `claude` denegaba Write/Edit/Bash en silencio | Flags por defecto `--permission-mode acceptEdits --allowedTools …` / `opencode --auto`, con toggle |
+| #2 | El agente decía “DONE” sin escribir nada | Los runs headless no pueden aceptar permisos; `claude` denegaba Write/Edit/Bash en silencio | Opt-in por proyecto: `--permission-mode acceptEdits --allowedTools Read,Edit,Write,Glob,Grep` y `--auto`/`Bash` solo con **Allow shell commands** |
 | #3 | “This project has no agent configuration yet” tras guardar | `agent-config:get` recibía el JSON como string y lo validaba como objeto | Parsear el JSON antes de validar |
 | #4 | `claude exited with code 1` con el prompt correcto | `--allowedTools` es variádico y se tragaba el prompt final | Enviar el prompt por `stdin` (`promptViaStdin`) |
 | HU-023 | No se podía hacer otra cosa mientras corría | Estado global de un solo run y modal bloqueante | Registry multi-run + dock de actividad + timeline amigable |

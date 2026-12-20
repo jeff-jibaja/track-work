@@ -9,11 +9,16 @@ export interface AgentConfig {
   readonly workingDir: string;
   readonly cli: AgentCli;
   /**
-   * Let the CLI edit files and run commands without asking (headless runs
-   * cannot answer permission prompts). Defaults to `true`: without it the
-   * agent could only read, never implement anything.
+   * Let the CLI edit files without asking (headless runs cannot answer
+   * permission prompts). Defaults to `false`: without it the agent is
+   * read-only.
    */
   readonly autoApprove?: boolean;
+  /**
+   * Opt-in to allow shell commands (Bash). Only effective when autoApprove
+   * is also true (default false).
+   */
+  readonly allowCommands?: boolean;
 }
 
 /** Persistence port for the per-project agent configuration. */
@@ -42,6 +47,7 @@ export function toAgentConfig(value: unknown): AgentConfig | null {
   return {
     workingDir: workingDir.trim(),
     cli: record['cli'],
-    autoApprove: record['autoApprove'] !== false,
+    ...(record['autoApprove'] === true && { autoApprove: true }),
+    ...(record['allowCommands'] === true && { allowCommands: true }),
   };
 }

@@ -19,14 +19,15 @@
  * treating the raw stdout as plain text (session id then stays `null` and
  * resume falls back to a fresh run that re-includes the blocker report).
  *
- * Recommended permission configuration (documented, never hard-failed):
- * - claude: run with `--permission-mode acceptEdits` and an `--allowedTools`
- *   allowlist scoped to the project, or an explicit `--disallowedTools` list;
- *   admins can also bake permissions into `.claude/settings.json`. We do NOT
- *   pass `--dangerously-skip-permissions`.
- * - opencode: the headless `run` mode supports `--auto`; keep the default
- *   permission gate and allowlist write permissions per project in
- *   `opencode.json` (`permission: { edit: "allow" }`) instead.
+ * Permission defaults (opt-in, never auto-granted):
+ * - autoApprove defaults to `false`: without it the agent is read-only.
+ * - allowCommands defaults to `false`: Bash/shell only when the user
+ *   explicitly enables it (requires autoApprove as a prerequisite).
+ * - claude: `--permission-mode acceptEdits` + `--allowedTools` gate behind
+ *   autoApprove; Bash tool only with allowCommands.
+ * - opencode: `--auto` flag (approves edits AND shell) only with
+ *   allowCommands; without it the CLI uses its project-level permissions
+ *   (opencode.json) and can still edit if configured there.
  *
  * The prompt travels as a single argv entry (no shell interpolation ever).
  */
@@ -50,12 +51,17 @@ export interface AgentRunOptions {
   /** When set, the CLI continues that session instead of creating a new one. */
   readonly resumeSessionId?: string | null;
   /**
-   * Let the CLI edit files and run commands without asking. Headless runs
-   * cannot answer permission prompts, so without this the agent can only READ:
-   * claude silently denies Write/Edit/Bash and still claims success. Defaults
-   * to `true` (only an explicit `false` disables it).
+   * Let the CLI edit files without asking. Headless runs cannot answer
+   * permission prompts, so without this the agent can only READ: claude
+   * silently denies Write/Edit/Bash and still claims success. Defaults to
+   * `false` (only an explicit `true` enables it).
    */
   readonly autoApprove?: boolean;
+  /**
+   * Opt-in flag to allow shell commands (Bash). Only has an effect when
+   * autoApprove is also `true`; defaults to `false`.
+   */
+  readonly allowCommands?: boolean;
 }
 
 /** `claude --version` / `opencode --version`, used to detect the binary. */
@@ -74,7 +80,8 @@ export function buildAgentRunCommand(
   options: AgentRunOptions = {},
 ): AgentCommand {
   const resume = options.resumeSessionId ?? null;
-  const autoApprove = options.autoApprove !== false;
+  const autoApprove = options.autoApprove === true;
+  const allowCommands = autoApprove && options.allowCommands === true;
   switch (cli) {
     case 'claude': {
       // stream-json needs --verbose; each event is one JSON line on stdout.
@@ -82,7 +89,10 @@ export function buildAgentRunCommand(
       if (autoApprove) {
         // Headless runs cannot answer prompts: without these, Write/Edit/Bash
         // are silently denied and the agent only reads.
-        args.push('--permission-mode', 'acceptEdits', '--allowedTools', 'Bash,Read,Edit,Write,Glob,Grep');
+        const tools = allowCommands
+          ? 'Bash,Read,Edit,Write,Glob,Grep'
+          : 'Read,Edit,Write,Glob,Grep';
+        args.push('--permission-mode', 'acceptEdits', '--allowedTools', tools);
       }
       if (resume) {
         args.push('--resume', resume);
@@ -91,8 +101,8 @@ export function buildAgentRunCommand(
     }
     case 'opencode': {
       const args = ['run', '--format', 'json'];
-      if (autoApprove) {
-        // Auto-approve permissions that are not explicitly denied.
+      if (allowCommands) {
+        // --auto approves edits AND shell commands (Bash).
         args.push('--auto');
       }
       if (resume) {

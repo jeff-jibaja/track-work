@@ -163,15 +163,20 @@ interface CatalogEntry {
             type="password"
             autocomplete="off"
             [placeholder]="
-              definition().requiresKey ? 'Required for this provider' : 'Not needed for Ollama'
+              definition().requiresKey
+                ? hasSavedKey()
+                  ? 'Key saved — leave blank to keep it'
+                  : 'Required for this provider'
+                : 'Not needed for Ollama'
             "
           />
         </label>
 
         <p class="ai-form__hint">{{ providerHint() }}</p>
         <p class="ai-form__security">
-          The key is stored in this browser's localStorage and sent only to the endpoint above. Use
-          a scoped key and never share this device profile.
+          In the desktop app the key is kept by the main process in the local database and is never
+          loaded back into this window; the browser build stores it in localStorage. In both cases
+          it is sent only to the endpoint above. Use a scoped key.
         </p>
 
         <footer class="ai-form__actions">
@@ -192,6 +197,10 @@ export class AiSettingsModalComponent implements OnInit {
   protected readonly providers = AI_PROVIDER_DEFINITIONS;
   protected readonly active = signal<AiProvider>(this.settings.provider());
   protected readonly definition = computed(() => providerDefinition(this.active()));
+  protected readonly hasSavedKey = computed(() => {
+    const config = this.settings.settings().providers[this.active()];
+    return config.hasApiKey === true || config.apiKey.trim().length > 0;
+  });
   protected readonly manualModelEntry = signal(false);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
@@ -360,7 +369,7 @@ export class AiSettingsModalComponent implements OnInit {
     return (
       value.baseUrl.trim().length > 0 &&
       value.model.trim().length > 0 &&
-      (!needsKey || value.apiKey.trim().length > 0)
+      (!needsKey || value.apiKey.trim().length > 0 || this.hasSavedKey())
     );
   }
 
@@ -369,7 +378,17 @@ export class AiSettingsModalComponent implements OnInit {
       return;
     }
 
-    this.settings.update(this.active(), this.form.getRawValue());
+    const value = this.form.getRawValue();
+    const existing = this.settings.settings().providers[this.active()];
+    const typedKey = value.apiKey.trim();
+    // Blank key + saved key = keep the saved one (desktop main merges it too).
+    const apiKey = typedKey || existing.apiKey;
+    this.settings.update(this.active(), {
+      baseUrl: value.baseUrl,
+      model: value.model,
+      apiKey,
+      hasApiKey: existing.hasApiKey === true || apiKey.trim().length > 0,
+    });
     this.closed.emit();
   }
 
