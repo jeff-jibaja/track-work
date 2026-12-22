@@ -34,7 +34,7 @@ TrackWork es un **tablero de trabajo personal (kanban) para organizar el día a 
 | Edición | Inline sobre la propia tarjeta (`Escape` cancela). |
 | Drag & drop | Con puntero (mouse/touch), animaciones FLIP, ghost al arrastrar. **Sin soporte de reordenar por teclado** (limitación conocida). |
 | Borrado | Inmediato, sin confirmación. Al borrar una tarea se borran sus subtareas y adjuntos. |
-| Progreso | `percent = donePoints / totalPoints` del proyecto activo; se muestra en el hero con número animado y barra segmentada + leyenda por columna (conteo y puntos). |
+| Progreso | `percent = donePoints / totalPoints` del proyecto activo; se muestra en el hero con número animado y barra segmentada + leyenda por columna (conteo y puntos). Los puntos de la leyenda son **puntos efectivos** (los mismos que pesan el hero, §6.1): una tarea con subtareas con puntos cuenta por su avance de subtareas, no por sus puntos propios, así `To do + In progress + Done` siempre suma el total. Cuando eso deja tareas en Done cuyas subtareas no están todas hechas, el hero muestra un aviso con el número de esas tareas en vez de dejar la cifra sin explicar. |
 
 ### 2.2 Proyectos
 
@@ -77,7 +77,7 @@ Una tarea se puede desglosar en subtareas. Cada subtarea tiene:
 - **Estado:** decidido migrar a 3 estados `todo` / `in progress` / `blocked` (§3.4). Hoy: checkbox done/pending, no afecta los puntos de la tarea padre en el progreso del tablero (semántica pendiente de cambiar, §3.1).
 - **Adjuntos propios:** archivos hasta 8 MB, binario en IndexedDB con clave `subtask:<subtaskId>:<attachmentId>`.
 - **Referencias a adjuntos del proyecto:** se pueden enlazar notas de tipo imagen/documento ya existentes (sin duplicar el binario), con descarga y desenlace automático si la nota se borra.
-- Estado de avance visible en la tarjeta de la tarea (`done/total subtasks · donePoints/points pts`) y en el modal de detalle con barra de progreso ponderada por puntos de subtarea.
+- Estado de avance visible en la tarjeta de la tarea (`done/total subtasks · donePoints/points pts`) y en el modal de detalle con barra de progreso ponderada por puntos de subtarea. Si la tarea está en Done y sus subtareas con puntos no están todas hechas, esa píldora de avance pasa al mismo tratamiento ámbar que las subtareas bloqueadas, para distinguir de un vistazo la tarjeta que todavía no suma su peso completo.
 
 ### 2.6 Sugerencias de subtareas con IA
 
@@ -189,7 +189,7 @@ Migraciones tolerantes: tareas sin `projectId` → proyecto `default`; tareas si
 
 En orden sugerido de impacto/esfuerzo:
 
-1. **Progreso ponderado por subtareas** ✅ hecho — `effectiveTask()` + `summarizeWorkspaceProgress()`; tarea con subtareas ignora su columna y solo puntúan subtareas `done`; si las subtareas suman 0 pts aplica la regla de columna.
+1. **Progreso ponderado por subtareas** ✅ hecho — `effectiveTask()` + `summarizeWorkspaceProgress()`; tarea con subtareas ignora su columna y solo puntúan subtareas `done`; si las subtareas suman 0 pts aplica la regla de columna. **Columnas en puntos efectivos** (2026-12-22) ✅ hecho — `summarizeWorkspaceProgress` acumula `effective.totalPoints` por columna en vez de `task.points`, así `points['todo'] + points['in-progress'] + points['done'] === totalPoints` siempre; `board.store.ts` alimenta las columnas desde ese mismo resultado. Cuando hay tareas en Done con subtareas sin terminar, `countDoneWithPendingSubtasks()` cuenta cuántas y el hero lo explica con un aviso discreto bajo la leyenda, en vez de dejar la cifra sin contexto.
 2. **Estados de subtarea** ✅ hecho — `status: todo / in-progress / blocked / done` (migración v1→v2 transparente en la misma clave de storage), selector en la fila, estilo ámbar para bloqueadas, actividad `subtask.completed` solo en transiciones de/ hacia `done`.
 2b. **Subproyectos/sprints** ✅ hecho (HU-012) — árbol por `parentId` con anidación ilimitada y ciclos bloqueados en dominio; tareas solo en hojas; notas y actividad consolidadas con origen; roll-up en hero/sidebar; schema SQLite v2 (`projects.parent_id`); flujo de movimiento de tareas al crear el primer subproyecto.
 3. **Borrado de proyecto con cascada** (`DeleteProjectUseCase` + confirmación en UI; limpia IndexedDB y actividad) (decisión §3.3).

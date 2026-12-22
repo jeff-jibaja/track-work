@@ -25,7 +25,7 @@ import { DeletionConfirmationStore } from './mcp-confirmation';
 import { isAuthorizedMcpHeader } from './mcp-auth';
 
 export const MCP_SERVER_NAME = 'trackwork-mcp';
-export const MCP_SERVER_VERSION = '0.5.0';
+export const MCP_SERVER_VERSION = '0.5.1';
 
 /**
  * Sent on `initialize`; clients surface it to the model as the server's

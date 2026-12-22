@@ -75,7 +75,12 @@ export interface TaskDragStart {
           <button
             type="button"
             class="task-card__subtasks"
-            [attr.aria-label]="'Open subtasks of ' + task().title"
+            [class.task-card__subtasks--pending]="subtasksPending()"
+            [attr.aria-label]="
+              (subtasksPending()
+                ? 'Open subtasks of ' + task().title + ', still pending'
+                : 'Open subtasks of ' + task().title)
+            "
             (click)="detailRequested.emit()"
           >
             <app-icon name="list" [size]="11" />
@@ -151,6 +156,18 @@ export class TaskCardComponent {
 
   protected readonly summary = computed(() => this.subtasks.summary(this.task().id));
   protected readonly resultCount = computed(() => this.taskResults.count(this.task().id));
+
+  /**
+   * Done, but the subtask points don't add up yet: the card sits in Done
+   * without its full weight counted in the board's total (§6.1). Flagged so
+   * the pill gets the same amber treatment as a blocked subtask instead of
+   * looking like a plain done card.
+   */
+  protected readonly subtasksPending = computed(() => {
+    const status = this.task().status;
+    const summary = this.summary();
+    return status === 'done' && summary.points > 0 && summary.donePoints < summary.points;
+  });
 
   /** Task details are Markdown; rendered through the shared sanitized pipeline. */
   protected readonly noteHtml = computed<SafeHtml>(() =>

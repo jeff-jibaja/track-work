@@ -6,6 +6,7 @@ import {
 } from '../domain/entities/board-column.model';
 import {
   BoardProgress,
+  countDoneWithPendingSubtasks,
   summarizeWorkspaceProgress,
 } from '../domain/entities/board-progress.model';
 import { Project, projectUnit, Measurement } from '../domain/entities/project.model';
@@ -111,8 +112,14 @@ export class BoardStore {
     return this.state().filter((task) => scope.has(task.projectId));
   });
 
+  /**
+   * Columns report effective points (subtask-driven tasks count by subtask
+   * progress, same as the hero), so `todo + in-progress + done` always adds
+   * up to the hero's total — never recalculated from `task.points` here.
+   */
   readonly columns = computed<readonly BoardColumnView[]>(() => {
     const tasks = this.projectTasks();
+    const ownProgress = summarizeWorkspaceProgress(tasks, this.subtasks.groupedByTask());
     return BOARD_COLUMNS.map((column) => {
       const columnTasks = tasks.filter((task) => task.status === column.id);
       return {
@@ -120,13 +127,22 @@ export class BoardStore {
         accent: column.id === ACCENT_STATUS,
         tasks: columnTasks,
         count: columnTasks.length,
-        points: columnTasks.reduce((sum, task) => sum + task.points, 0),
+        points: ownProgress.points[column.id],
       };
     });
   });
 
   readonly progress = computed<BoardProgress>(() =>
     summarizeWorkspaceProgress(this.scopedTasks(), this.subtasks.groupedByTask()),
+  );
+
+  /**
+   * Tasks sitting in Done whose subtasks are not all finished, so their full
+   * points have not landed in the hero's total yet. Same scope as
+   * `progress` so the hero's figure and this count describe the same tasks.
+   */
+  readonly donePendingSubtasksCount = computed<number>(() =>
+    countDoneWithPendingSubtasks(this.scopedTasks(), this.subtasks.groupedByTask()),
   );
 
   /** One row per project for the sidebar, with weighted progress. */

@@ -303,3 +303,61 @@ describe('TaskCardComponent – keyboard move affordance (a11y)', () => {
     expect(element.getAttribute('tabindex')).toBeNull();
   });
 });
+
+describe('TaskCardComponent – pending subtask distinction in Done', () => {
+  let summary: { total: number; done: number; donePoints: number; points: number };
+
+  function createCard(status: Task['status']): {
+    fixture: ComponentFixture<TaskCardComponent>;
+    element: HTMLElement;
+  } {
+    const fixture = TestBed.createComponent(TaskCardComponent);
+    fixture.componentRef.setInput('task', task('t1', status));
+    fixture.detectChanges();
+    return { fixture, element: fixture.nativeElement as HTMLElement };
+  }
+
+  beforeEach(() => {
+    resetPopSound();
+    summary = { total: 2, done: 1, donePoints: 4, points: 10 };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SubtasksStore, useValue: { summary: () => summary } },
+        { provide: TaskResultsStore, useValue: { count: () => 0 } },
+        { provide: WorkspacePreferences, useClass: FakePreferences },
+        {
+          provide: CelebrationsStore,
+          useValue: { animationsAllowed: () => false, shouldCelebrateOnMount: () => false, sound: () => false },
+        },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+  });
+
+  it('flags the subtasks pill when the card is Done and its subtasks are not all finished', () => {
+    const { element } = createCard('done');
+
+    const pill = element.querySelector('.task-card__subtasks');
+    expect(pill?.classList.contains('task-card__subtasks--pending')).toBe(true);
+    expect(pill?.getAttribute('aria-label')).toContain('still pending');
+  });
+
+  it('does not flag the pill once every subtask is done', () => {
+    summary = { total: 2, done: 2, donePoints: 10, points: 10 };
+    const { element } = createCard('done');
+
+    const pill = element.querySelector('.task-card__subtasks');
+    expect(pill?.classList.contains('task-card__subtasks--pending')).toBe(false);
+  });
+
+  it('does not flag the pill outside Done, even with pending subtasks', () => {
+    const { element } = createCard('progress');
+
+    const pill = element.querySelector('.task-card__subtasks');
+    expect(pill?.classList.contains('task-card__subtasks--pending')).toBe(false);
+  });
+});

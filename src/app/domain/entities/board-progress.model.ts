@@ -51,8 +51,10 @@ export function summarizeProgress(tasks: readonly Task[]): BoardProgress {
 /**
  * Like `summarizeProgress`, but points come from the effective points of each
  * task: tasks with positive-point subtasks are measured by subtask progress,
- * the rest by column status. Task counts and per-column points stay
- * column-based.
+ * the rest by column status. Per-column `points` are effective too (each
+ * task's `effective.totalPoints` lands in its own column's bucket), so
+ * `points['todo'] + points['in-progress'] + points['done'] === totalPoints`
+ * always holds, columns included. Task counts stay column-based.
  */
 export function summarizeWorkspaceProgress(
   tasks: readonly Task[],
@@ -71,9 +73,9 @@ export function summarizeWorkspaceProgress(
 
   for (const task of tasks) {
     counts[task.status] += 1;
-    points[task.status] += task.points;
 
     const effective = effectiveTask(task, subtasksByTask.get(task.id) ?? []);
+    points[task.status] += effective.totalPoints;
     donePoints += effective.donePoints;
     totalPoints += effective.totalPoints;
   }
@@ -90,4 +92,31 @@ export function summarizeWorkspaceProgress(
     counts,
     points,
   };
+}
+
+/**
+ * Count of tasks sitting in the Done column whose effective points still lag
+ * their full points because a subtask isn't finished yet. These are the
+ * tasks a reader sees in Done without their full weight landing in
+ * `donePoints`: the board hero surfaces this count instead of leaving the
+ * mismatch unexplained.
+ */
+export function countDoneWithPendingSubtasks(
+  tasks: readonly Task[],
+  subtasksByTask: ReadonlyMap<string, readonly Subtask[]>,
+): number {
+  let count = 0;
+
+  for (const task of tasks) {
+    if (task.status !== 'done') {
+      continue;
+    }
+
+    const effective = effectiveTask(task, subtasksByTask.get(task.id) ?? []);
+    if (effective.donePoints < effective.totalPoints) {
+      count += 1;
+    }
+  }
+
+  return count;
 }

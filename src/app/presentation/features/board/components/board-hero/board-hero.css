@@ -76,6 +76,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Same amber reserved for pending subtask state elsewhere (subtask-item,
+   task-card): a quiet fact about the figure above, not a warning. */
+.figure__notice {
+  margin: 5px 0 0;
+  color: #b45309;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;

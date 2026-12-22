@@ -1,4 +1,8 @@
-import { summarizeProgress, summarizeWorkspaceProgress } from './board-progress.model';
+import {
+  countDoneWithPendingSubtasks,
+  summarizeProgress,
+  summarizeWorkspaceProgress,
+} from './board-progress.model';
 import { Subtask } from './subtask.model';
 import { effectiveTask } from './task-progress.model';
 import { Task } from './task.model';
@@ -143,9 +147,33 @@ describe('summarizeWorkspaceProgress', () => {
     expect(progress.donePoints).toBe(5); // 3 from subtasks + 2 from the plain done task
     expect(progress.totalPoints).toBe(8); // 6 from subtasks + 2 from the plain task
     expect(progress.percent).toBe(63); // 5 / 8 rounded
-    // Column metrics stay untouched.
+    // Column counts stay column based, but column points are now effective:
+    // 'with-subtasks' contributes its subtasks' 6 pts (not its own 8), so
+    // Done adds up to 8, matching totalPoints exactly.
     expect(progress.counts).toEqual({ todo: 0, progress: 0, done: 2 });
-    expect(progress.points).toEqual({ todo: 0, progress: 0, done: 10 });
+    expect(progress.points).toEqual({ todo: 0, progress: 0, done: 8 });
+  });
+
+  it('keeps todo + in-progress + done equal to the total, even with subtask-driven tasks', () => {
+    const tasks = [
+      task('todo-plain', 'todo', 2),
+      task('progress-plain', 'progress', 5),
+      task('done-plain', 'done', 3),
+      task('done-with-subtasks', 'done', 13),
+    ];
+    const subtasksByTask = mapOf([
+      subtask('s1', 'done-with-subtasks', 4, 'done'),
+      subtask('s2', 'done-with-subtasks', 4, 'todo'),
+    ]);
+
+    const progress = summarizeWorkspaceProgress(tasks, subtasksByTask);
+
+    // 'done-with-subtasks' counts its subtasks' 8 pts, not its own 13.
+    expect(progress.points).toEqual({ todo: 2, progress: 5, done: 11 });
+    expect(progress.totalPoints).toBe(18);
+    expect(
+      progress.points['todo'] + progress.points['progress'] + progress.points['done'],
+    ).toBe(progress.totalPoints);
   });
 
   it('ignores the column status of a task driven by subtasks', () => {
@@ -164,5 +192,70 @@ describe('summarizeWorkspaceProgress', () => {
     expect(progress.donePoints).toBe(3);
     expect(progress.totalPoints).toBe(3);
     expect(progress.percent).toBe(100);
+  });
+
+  it('demonstrates the motivating case: 17 tasks, 3 done with pending subtasks, 103 total points', () => {
+    // 14 plain tasks (no subtasks): 7 todo, 4 in progress, 3 done.
+    const plainTasks = [
+      ...Array.from({ length: 7 }, (_, i) => task(`todo-${i}`, 'todo', 5)),
+      ...Array.from({ length: 4 }, (_, i) => task(`progress-${i}`, 'progress', 5)),
+      ...Array.from({ length: 3 }, (_, i) => task(`done-plain-${i}`, 'done', 6)),
+    ];
+    // 3 done tasks whose subtasks are NOT all finished (4 done + 6 pending
+    // each), the exact shape that used to vanish from the hero's total.
+    const pendingDoneTasks = Array.from({ length: 3 }, (_, i) =>
+      task(`done-pending-${i}`, 'done', 15),
+    );
+    const tasks = [...plainTasks, ...pendingDoneTasks];
+    expect(tasks).toHaveLength(17);
+
+    const subtasksByTask = mapOf(
+      pendingDoneTasks.flatMap((pending) => [
+        subtask(`${pending.id}-s1`, pending.id, 4, 'done'),
+        subtask(`${pending.id}-s2`, pending.id, 6, 'todo'),
+      ]),
+    );
+
+    const progress = summarizeWorkspaceProgress(tasks, subtasksByTask);
+
+    expect(progress.total).toBe(17);
+    expect(progress.totalPoints).toBe(103);
+    // Columns add up to the hero's total exactly: 35 + 20 + 48 = 103.
+    expect(progress.points).toEqual({ todo: 35, progress: 20, done: 48 });
+    expect(
+      progress.points['todo'] + progress.points['progress'] + progress.points['done'],
+    ).toBe(progress.totalPoints);
+
+    // The notice the hero shows names exactly these 3 tasks.
+    expect(countDoneWithPendingSubtasks(tasks, subtasksByTask)).toBe(3);
+  });
+});
+
+describe('countDoneWithPendingSubtasks', () => {
+  it('counts a done task whose subtasks are not all finished', () => {
+    const tasks = [task('a', 'done', 8)];
+    const subtasksByTask = mapOf([subtask('s1', 'a', 3, 'done'), subtask('s2', 'a', 3, 'todo')]);
+
+    expect(countDoneWithPendingSubtasks(tasks, subtasksByTask)).toBe(1);
+  });
+
+  it('ignores a done task without subtasks', () => {
+    const tasks = [task('a', 'done', 5)];
+
+    expect(countDoneWithPendingSubtasks(tasks, new Map())).toBe(0);
+  });
+
+  it('ignores a done task whose subtasks are all finished', () => {
+    const tasks = [task('a', 'done', 8)];
+    const subtasksByTask = mapOf([subtask('s1', 'a', 3, 'done'), subtask('s2', 'a', 3, 'done')]);
+
+    expect(countDoneWithPendingSubtasks(tasks, subtasksByTask)).toBe(0);
+  });
+
+  it('ignores tasks outside Done, even with pending subtasks', () => {
+    const tasks = [task('a', 'progress', 8)];
+    const subtasksByTask = mapOf([subtask('s1', 'a', 3, 'done'), subtask('s2', 'a', 3, 'todo')]);
+
+    expect(countDoneWithPendingSubtasks(tasks, subtasksByTask)).toBe(0);
   });
 });
