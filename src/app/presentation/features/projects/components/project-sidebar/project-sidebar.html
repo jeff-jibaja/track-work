@@ -7,154 +7,169 @@
     <app-count-badge [value]="projects().length" label="projects" />
   </header>
 
-  <ul class="sidebar__list">
-    @for (row of rows(); track row.summary.project.id) {
-      <li
-        class="project"
-        [class.project--active]="row.summary.project.id === activeId()"
-        [style.--tree-indent]="treeIndent(row.depth) + 'rem'"
-      >
-        @if (row.depth > 0) {
-          <div class="project__guides" aria-hidden="true">
-            @for (continues of row.ancestorLines; track $index) {
-              @if (continues) {
-                <span
-                  class="guide-col"
-                  [style.left.rem]="$index * indentRem"
-                  [style.width.rem]="indentRem"
-                  [style.--seg-c]="row.ancestorActive[$index] ? 'var(--accent)' : null"
-                ></span>
-              }
-            }
-            <span
-              class="guide-elbow"
-              [class.guide-elbow--last]="row.isLast"
-              [style.left.rem]="(levelsFor(row.depth) - 1) * indentRem"
-              [style.width.rem]="indentRem"
-              [style.--seg-c]="row.continuationActive ? 'var(--accent)' : null"
-              [style.--top-c]="row.isOnActivePath || row.continuationActive ? 'var(--accent)' : null"
-              [style.--arm-c]="row.isOnActivePath ? 'var(--accent)' : null"
-            ></span>
-          </div>
+  <div class="sidebar__tree" #tree>
+    <svg
+      class="sidebar__graph"
+      aria-hidden="true"
+      [attr.width]="graph().width"
+      [attr.height]="graph().height"
+      [attr.viewBox]="'0 0 ' + graph().width + ' ' + graph().height"
+    >
+      @for (edge of graph().edges; track $index) {
+        <path
+          class="graph__edge"
+          [class.graph__edge--active]="edge.active"
+          [attr.d]="edge.d"
+          [attr.stroke]="edge.color"
+        />
+      }
+      @for (node of graph().nodes; track node.id) {
+        @if (node.active) {
+          <circle class="graph__halo" [attr.cx]="node.x" [attr.cy]="node.y" r="9" />
         }
+        <circle
+          class="graph__node"
+          [class.graph__node--path]="node.onActivePath"
+          [class.graph__node--active]="node.active"
+          [attr.cx]="node.x"
+          [attr.cy]="node.y"
+          [attr.r]="node.active ? 5.5 : 4.5"
+          [attr.stroke]="node.color"
+        />
+      }
+    </svg>
 
-        <div class="project__top">
-          @if (row.hasChildren) {
-            <button
-              type="button"
-              class="project__toggle"
-              [attr.aria-expanded]="row.expanded"
-              [attr.aria-label]="
-                (row.expanded ? 'Collapse ' : 'Expand ') + row.summary.project.title
-              "
-              (click)="toggle(row.summary.project.id)"
-            >
-              <app-icon
-                name="chevron"
-                [size]="12"
-                [weight]="2.2"
-                [class.project__chevron--open]="row.expanded"
-              />
-            </button>
-          } @else {
-            <span class="project__toggle-spacer" aria-hidden="true"></span>
-          }
-
-          <div class="project__content">
-            <button
-              type="button"
-              class="project__select"
-              [attr.aria-current]="row.summary.project.id === activeId() ? 'true' : null"
-              (click)="selected.emit(row.summary.project.id)"
-            >
-              <span class="project__row">
-                <span class="project__title">{{ row.summary.project.title }}</span>
-                <span class="project__percent">{{ row.summary.percent }}%</span>
-              </span>
-              <span class="project__meta">
-                {{ row.summary.tasks }}
-                {{ row.summary.tasks === 1 ? 'task' : 'tasks' }} ·
-                {{ row.summary.points | points:unitOf(row.summary.project) }}
-              </span>
-              <span class="project__bar" aria-hidden="true">
-                <span class="project__fill" [style.width.%]="row.summary.percent"></span>
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <div class="project__footer">
-          <div
-            class="project__indicators"
-            role="group"
-            [attr.aria-label]="'Notes and files for ' + row.summary.project.title"
-          >
-            @if (row.noteCount) {
+    <ul class="sidebar__list" #list>
+      @for (row of rows(); track row.summary.project.id) {
+        <li
+          class="project"
+          [attr.data-project-id]="row.summary.project.id"
+          [class.project--active]="row.isActive"
+          [class.project--ancestor]="row.isOnActivePath && !row.isActive"
+          [style.--node-x.px]="nodeX(row.depth)"
+          [style.--node-gap.px]="nodeGap"
+        >
+          <div class="project__top">
+            @if (row.hasChildren) {
               <button
                 type="button"
-                class="project__indicator"
+                class="project__toggle"
+                [attr.aria-expanded]="row.expanded"
                 [attr.aria-label]="
-                  'Open ' +
-                  row.noteCount +
-                  ' ' +
-                  (row.noteCount === 1 ? 'note' : 'notes') +
-                  ' for ' +
-                  row.summary.project.title
+                  (row.expanded ? 'Collapse ' : 'Expand ') + row.summary.project.title
                 "
-                [title]="row.noteCount + (row.noteCount === 1 ? ' note' : ' notes')"
-                (click)="notesRequested.emit({ projectId: row.summary.project.id, filter: 'all' })"
+                (click)="toggle(row.summary.project.id)"
               >
-                <app-icon name="note" [size]="12" />
-                <span>{{ row.noteCount }}</span>
+                <app-icon
+                  name="chevron"
+                  [size]="12"
+                  [weight]="2.2"
+                  [class.project__chevron--open]="row.expanded"
+                />
               </button>
+            } @else {
+              <span class="project__toggle-spacer" aria-hidden="true"></span>
             }
-            @if (row.fileCount) {
+
+            <div class="project__content">
               <button
                 type="button"
-                class="project__indicator"
-                [attr.aria-label]="
-                  'Open ' +
-                  row.fileCount +
-                  ' file ' +
-                  (row.fileCount === 1 ? 'attachment' : 'attachments') +
-                  ' for ' +
-                  row.summary.project.title
-                "
-                [title]="
-                  row.fileCount + (row.fileCount === 1 ? ' file attachment' : ' file attachments')
-                "
-                (click)="
-                  notesRequested.emit({ projectId: row.summary.project.id, filter: 'files' })
-                "
+                class="project__select"
+                [attr.aria-current]="row.isActive ? 'true' : null"
+                (click)="selected.emit(row.summary.project.id)"
               >
-                <app-icon name="paperclip" [size]="12" />
-                <span>{{ row.fileCount }}</span>
+                <span class="project__row">
+                  <span class="project__title">{{ row.summary.project.title }}</span>
+                  <span class="project__percent">{{ row.summary.percent }}%</span>
+                </span>
+                <span class="project__meta">
+                  {{ row.summary.tasks }}
+                  {{ row.summary.tasks === 1 ? 'task' : 'tasks' }} ·
+                  {{ row.summary.points | points: unitOf(row.summary.project) }}
+                  @if (row.isActive) {
+                    <span class="project__open" aria-hidden="true">Open</span>
+                  }
+                </span>
+                <span class="project__bar" aria-hidden="true">
+                  <span class="project__fill" [style.width.%]="row.summary.percent"></span>
+                </span>
               </button>
-            }
+            </div>
           </div>
 
-          <span class="project__actions">
-            <button
-              appIconButton
-              icon="plus"
-              [label]="'New subproject of ' + row.summary.project.title"
-              class="project__sub"
-              (click)="subprojectRequested.emit(row.summary.project.id)"
-            ></button>
-            <button
-              appIconButton
-              icon="trash"
-              [label]="'Delete ' + row.summary.project.title"
-              class="project__delete"
-              (click)="deleteRequested.emit(row.summary.project.id)"
-            ></button>
-          </span>
-        </div>
-      </li>
-    } @empty {
-      <li class="sidebar__empty">No projects yet. Create your first one.</li>
-    }
-  </ul>
+          <div class="project__footer">
+            <div
+              class="project__indicators"
+              role="group"
+              [attr.aria-label]="'Notes and files for ' + row.summary.project.title"
+            >
+              @if (row.noteCount) {
+                <button
+                  type="button"
+                  class="project__indicator"
+                  [attr.aria-label]="
+                    'Open ' +
+                    row.noteCount +
+                    ' ' +
+                    (row.noteCount === 1 ? 'note' : 'notes') +
+                    ' for ' +
+                    row.summary.project.title
+                  "
+                  [title]="row.noteCount + (row.noteCount === 1 ? ' note' : ' notes')"
+                  (click)="notesRequested.emit({ projectId: row.summary.project.id, filter: 'all' })"
+                >
+                  <app-icon name="note" [size]="12" />
+                  <span>{{ row.noteCount }}</span>
+                </button>
+              }
+              @if (row.fileCount) {
+                <button
+                  type="button"
+                  class="project__indicator"
+                  [attr.aria-label]="
+                    'Open ' +
+                    row.fileCount +
+                    ' file ' +
+                    (row.fileCount === 1 ? 'attachment' : 'attachments') +
+                    ' for ' +
+                    row.summary.project.title
+                  "
+                  [title]="
+                    row.fileCount + (row.fileCount === 1 ? ' file attachment' : ' file attachments')
+                  "
+                  (click)="
+                    notesRequested.emit({ projectId: row.summary.project.id, filter: 'files' })
+                  "
+                >
+                  <app-icon name="paperclip" [size]="12" />
+                  <span>{{ row.fileCount }}</span>
+                </button>
+              }
+            </div>
+
+            <span class="project__actions">
+              <button
+                appIconButton
+                icon="plus"
+                [label]="'New subproject of ' + row.summary.project.title"
+                class="project__sub"
+                (click)="subprojectRequested.emit(row.summary.project.id)"
+              ></button>
+              <button
+                appIconButton
+                icon="trash"
+                [label]="'Delete ' + row.summary.project.title"
+                class="project__delete"
+                (click)="deleteRequested.emit(row.summary.project.id)"
+              ></button>
+            </span>
+          </div>
+        </li>
+      } @empty {
+        <li class="sidebar__empty">No projects yet. Create your first one.</li>
+      }
+    </ul>
+  </div>
 
   <footer class="sidebar__footer">
     <app-sync-button class="sidebar__sync" />

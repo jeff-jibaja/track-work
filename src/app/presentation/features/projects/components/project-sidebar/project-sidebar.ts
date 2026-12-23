@@ -1,11 +1,16 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
   computed,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { ProjectSummary } from '../../../../../application/board.store';
 import { BackupStore } from '../../../../../application/backup.store';
@@ -21,14 +26,18 @@ import { PointsPipe } from '../../../../shared/pipes/points.pipe';
 import { unitLabel } from '../../../../shared/unit';
 import { SyncButtonComponent } from '../../../../shared/ui/sync-button/sync-button';
 import { CelebrationSettingsComponent } from '../celebration-settings/celebration-settings';
-
-/** Deepest level the sidebar still draws its own indent/guides for; beyond
- * this, nodes keep the same indent as the cap so deep trees don't push cards
- * out of the panel. */
-const MAX_INDENT_DEPTH = 3;
+import {
+  BRANCH_PALETTE,
+  GRAPH_NODE_GAP,
+  SidebarGraph,
+  SidebarGraphRow,
+  assignBranchColors,
+  buildSidebarGraph,
+  nodeXForDepth,
+} from './project-sidebar-graph';
 
 /** One visible row of the tree: a summary plus its depth, expand state and
- * the shape data needed to draw explorer-style tree guides. */
+ * the branch color/node position used by the GitKraken-style graph. */
 export interface ProjectTreeRow {
   readonly summary: ProjectSummary;
   readonly depth: number;
@@ -36,25 +45,9 @@ export interface ProjectTreeRow {
   readonly expanded: boolean;
   readonly noteCount: number;
   readonly fileCount: number;
-  /** Last child of its parent: closes with an elbow instead of a branch. */
-  readonly isLast: boolean;
-  /** For each ancestor level above the direct parent, whether that ancestor
-   * still has siblings below it (so its guide column keeps running through
-   * this row). Capped to what `MAX_INDENT_DEPTH` can draw. */
-  readonly ancestorLines: readonly boolean[];
-  /** Parallel to `ancestorLines`: whether this row's position in that
-   * ancestor's rail is still on the path to the active project. A rail is
-   * only "on the path" from its top down to the sibling that continues
-   * toward the active project — past that sibling it is muted, even though
-   * it is physically the same line. */
-  readonly ancestorActive: readonly boolean[];
-  /** This row is the active project or one of its ancestors: lights its own
-   * branch arm. */
+  readonly color: string;
   readonly isOnActivePath: boolean;
-  /** The rail segment below this row's own branch point is on the path to
-   * the active project — true only for a sibling strictly before the one
-   * that continues the path, never for that sibling itself. */
-  readonly continuationActive: boolean;
+  readonly isActive: boolean;
 }
 
 export interface ProjectNotesRequest {
@@ -82,7 +75,7 @@ export interface ProjectNotesRequest {
   styleUrl: './project-sidebar.css',
   templateUrl: './project-sidebar.html',
 })
-export class ProjectSidebarComponent {
+export class ProjectSidebarComponent implements AfterViewInit {
   readonly projects = input.required<readonly ProjectSummary[]>();
   readonly activeId = input.required<string | null>();
 
@@ -94,9 +87,44 @@ export class ProjectSidebarComponent {
   readonly notesRequested = output<ProjectNotesRequest>();
 
   private readonly notesStore = inject(NotesStore);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Ids the user explicitly collapsed; nodes start expanded. */
   private readonly collapsedIds = signal<ReadonlySet<string>>(new Set());
+
+  /** Tree SVG overlay: measured row centers + generated branch paths. */
+  protected readonly graph = signal<SidebarGraph>({
+    width: 0,
+    height: 0,
+    nodes: [],
+    edges: [],
+  });
+
+  private readonly treeRef = viewChild<ElementRef<HTMLElement>>('tree');
+  private readonly listRef = viewChild<ElementRef<HTMLElement>>('list');
+  private resizeObserver?: ResizeObserver;
+
+  constructor() {
+    afterRenderEffect(() => {
+      const rows = this.rows();
+      this.measureGraph(rows);
+    });
+    this.destroyRef.onDestroy(() => this.resizeObserver?.disconnect());
+  }
+
+  ngAfterViewInit(): void {
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const tree = this.treeRef()?.nativeElement;
+    const list = this.listRef()?.nativeElement;
+    if (!tree || !list) {
+      return;
+    }
+    this.resizeObserver = new ResizeObserver(() => this.measureGraph(this.rows()));
+    this.resizeObserver.observe(tree);
+    this.resizeObserver.observe(list);
+  }
 
   /** Workspace backup (HU-010): import only; export is on hold for now. */
   protected readonly backup = inject(BackupStore);
@@ -153,10 +181,15 @@ export class ProjectSidebarComponent {
     return totals;
   });
 
+  /** Deterministic branch color per project (stable across collapse/expand). */
+  private readonly branchColors = computed(() =>
+    assignBranchColors(this.projects().map((summary) => summary.project)),
+  );
+
   /** Depth-first rows of the tree, honouring the collapsed set. Tree shape
-   * (depth, last-child, ancestor guide columns, active path) is pure domain
-   * logic computed by `buildProjectTree`; this just attaches the per-project
-   * summary data the row also needs to render. */
+   * (depth, active path) is pure domain logic computed by
+   * `buildProjectTree`; this attaches the per-project summary data and branch
+   * color the row needs to render. */
   protected readonly rows = computed<readonly ProjectTreeRow[]>(() => {
     const summaries = this.projects();
     const counts = this.noteCounts();
@@ -164,6 +197,8 @@ export class ProjectSidebarComponent {
     const projects = summaries.map((summary) => summary.project);
     const nodes = buildProjectTree(projects, this.collapsedIds(), this.activeId());
     const collapsed = this.collapsedIds();
+    const colors = this.branchColors();
+    const activeId = this.activeId();
 
     const rows: ProjectTreeRow[] = [];
     for (const node of nodes) {
@@ -178,31 +213,69 @@ export class ProjectSidebarComponent {
         expanded: !collapsed.has(node.projectId),
         noteCount: counts.get(node.projectId)?.noteCount ?? 0,
         fileCount: counts.get(node.projectId)?.fileCount ?? 0,
-        isLast: node.isLast,
-        ancestorLines: node.ancestorLines.slice(-(MAX_INDENT_DEPTH - 1)),
-        ancestorActive: node.ancestorActive.slice(-(MAX_INDENT_DEPTH - 1)),
+        color: colors.get(node.projectId) ?? BRANCH_PALETTE[0],
         isOnActivePath: node.isOnActivePath,
-        continuationActive: node.continuationActive,
+        isActive: node.projectId === activeId,
       });
     }
     return rows;
   });
 
-  /** Width of one tree-guide column, in rem. Shared by the padding that
-   * reserves room for the guides and the guides' own horizontal offsets. */
-  protected readonly indentRem = 0.9;
+  /** Minimum space between a lane's node and the row content. */
+  protected readonly nodeGap = GRAPH_NODE_GAP;
 
-  /** Visible indent levels for a row, capped so deep trees don't shrink the
-   * cards or push them out of the panel. */
-  protected levelsFor(depth: number): number {
-    return Math.min(Math.max(depth, 0), MAX_INDENT_DEPTH);
+  /** Horizontal position (px) of a project's node in its depth lane. */
+  protected nodeX(depth: number): number {
+    return nodeXForDepth(depth);
   }
 
-  /** Left padding reserved for a row's indent + guides, in rem. Applied as
-   * padding (not margin) so every card keeps the panel's full width; the
-   * guides are drawn inside that padding. */
-  protected treeIndent(depth: number): number {
-    return this.levelsFor(depth) * this.indentRem;
+  /** Measures the rendered rows and rebuilds the SVG graph overlay. */
+  private measureGraph(rows: readonly ProjectTreeRow[]): void {
+    const tree = this.treeRef()?.nativeElement;
+    const list = this.listRef()?.nativeElement;
+    if (!tree || !list) {
+      return;
+    }
+    const width = tree.clientWidth;
+    if (!rows.length || width <= 0) {
+      const current = this.graph();
+      if (current.width !== width || current.height !== 0 || current.nodes.length || current.edges.length) {
+        this.graph.set({ width, height: 0, nodes: [], edges: [] });
+      }
+      return;
+    }
+
+    const treeRect = tree.getBoundingClientRect();
+    const scrollTop = tree.scrollTop;
+    const elements = new Map<string, HTMLElement>();
+    for (const element of list.querySelectorAll<HTMLElement>('[data-project-id]')) {
+      const id = element.dataset['projectId'];
+      if (id) {
+        elements.set(id, element);
+      }
+    }
+
+    const graphRows: SidebarGraphRow[] = [];
+    for (const row of rows) {
+      const id = row.summary.project.id;
+      const element = elements.get(id);
+      if (!element) {
+        continue;
+      }
+      const rect = element.getBoundingClientRect();
+      graphRows.push({
+        id,
+        parentId: row.summary.project.parentId,
+        depth: row.depth,
+        y: rect.top - treeRect.top + scrollTop + rect.height / 2,
+        color: row.color,
+        onActivePath: row.isOnActivePath,
+        active: row.isActive,
+      });
+    }
+
+    const height = Math.max(list.scrollHeight, tree.scrollHeight);
+    this.graph.set(buildSidebarGraph(graphRows, { width, height }));
   }
 
   /** HU-021: short unit of a project row (`pts` / `h`). */
