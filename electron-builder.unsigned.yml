@@ -1,0 +1,17 @@
+# Local, unsigned-credentials build used by `npm run electron:dist`.
+#
+# Extends electron-builder.yml and only overrides mac.identity so the real
+# Developer ID / notarization path (electron-builder.yml + electron:dist:mac,
+# see docs/firma-macos.md) is untouched.
+#
+# On Apple Silicon a macOS app binary cannot run at all — not even via
+# right-click -> Open — unless it carries at least an ad-hoc signature; the
+# kernel kills it (SIGKILL) before Gatekeeper is even involved. Setting
+# `identity: "-"` is electron-builder's documented way to opt into ad-hoc
+# signing when there is no real certificate available (see
+# node_modules/app-builder-lib/out/options/macOptions.d.ts). It does not
+# touch CSC_LINK/CSC_NAME-driven real signing, which only reads
+# electron-builder.yml.
+extends: electron-builder.yml
+mac:
+  identity: "-"
