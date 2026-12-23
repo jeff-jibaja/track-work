@@ -12,8 +12,32 @@
       <li
         class="project"
         [class.project--active]="row.summary.project.id === activeId()"
-        [style.margin-left.rem]="treeIndent(row.depth)"
+        [style.--tree-indent]="treeIndent(row.depth) + 'rem'"
       >
+        @if (row.depth > 0) {
+          <div class="project__guides" aria-hidden="true">
+            @for (continues of row.ancestorLines; track $index) {
+              @if (continues) {
+                <span
+                  class="guide-col"
+                  [style.left.rem]="$index * indentRem"
+                  [style.width.rem]="indentRem"
+                  [style.--seg-c]="row.ancestorActive[$index] ? 'var(--accent)' : null"
+                ></span>
+              }
+            }
+            <span
+              class="guide-elbow"
+              [class.guide-elbow--last]="row.isLast"
+              [style.left.rem]="(levelsFor(row.depth) - 1) * indentRem"
+              [style.width.rem]="indentRem"
+              [style.--seg-c]="row.continuationActive ? 'var(--accent)' : null"
+              [style.--top-c]="row.isOnActivePath || row.continuationActive ? 'var(--accent)' : null"
+              [style.--arm-c]="row.isOnActivePath ? 'var(--accent)' : null"
+            ></span>
+          </div>
+        }
+
         <div class="project__top">
           @if (row.hasChildren) {
             <button

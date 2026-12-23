@@ -87,6 +87,116 @@ export function subtreeIds(projects: readonly Project[], projectId: string): rea
   return [projectId, ...descendantIds(projects, projectId)];
 }
 
+/** One visible node of the project tree, with the shape data explorer-style
+ * tree guides need: is it the last child of its parent, and for every
+ * ancestor level above its direct parent, does that ancestor still have
+ * siblings below it (so the guide column must keep running through this
+ * node's own descendants)?
+ *
+ * The active-path fields are deliberately split per rail segment, not one
+ * flag for the whole row: a rail is the vertical line a group of siblings
+ * shares, and only the stretch from the top of that rail down to the sibling
+ * that continues toward the active project is "on the path" — everything
+ * past that sibling's own branch point is just siblings-after-it, and stays
+ * muted even though it is physically the same line.
+ *
+ * - `isOnActivePath`: this node itself is the active project or one of its
+ *   ancestors. Lights the node's own branch arm.
+ * - `continuationActive`: the rail segment *below* this node's own branch
+ *   point is on the path — true only for a sibling strictly before the one
+ *   that continues the path (never for the path sibling itself: the path
+ *   turns into its children, it does not keep running past it).
+ * - `ancestorActive`: parallel to `ancestorLines`; for each ancestor level
+ *   above the direct parent, whether *this* node's position in that
+ *   ancestor's rail still lies on the path to the active project.
+ */
+export interface ProjectTreeNode {
+  readonly projectId: string;
+  readonly depth: number;
+  readonly hasChildren: boolean;
+  readonly isLast: boolean;
+  readonly ancestorLines: readonly boolean[];
+  readonly ancestorActive: readonly boolean[];
+  readonly isOnActivePath: boolean;
+  readonly continuationActive: boolean;
+}
+
+/**
+ * Depth-first, visible-only walk of the project tree: children of a
+ * collapsed project are skipped entirely, so their guides disappear along
+ * with them. Root-level projects (depth 0) never draw guides of their own —
+ * each root starts an independent tree — so their `isLast`/`ancestorLines`
+ * carry no visual meaning and `ancestorLines` for depth-1 nodes is always
+ * empty.
+ */
+export function buildProjectTree(
+  projects: readonly Project[],
+  collapsedIds: ReadonlySet<string>,
+  activeId: string | null,
+): readonly ProjectTreeNode[] {
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  const childrenOf = new Map<string, Project[]>();
+  const roots: Project[] = [];
+
+  for (const project of projects) {
+    const parent = project.parentId;
+    if (parent && byId.has(parent)) {
+      const list = childrenOf.get(parent);
+      if (list) {
+        list.push(project);
+      } else {
+        childrenOf.set(parent, [project]);
+      }
+    } else {
+      roots.push(project);
+    }
+  }
+
+  const activePath = activeId
+    ? new Set<string>([activeId, ...ancestorIds(projects, activeId)])
+    : new Set<string>();
+
+  const nodes: ProjectTreeNode[] = [];
+
+  const walk = (
+    list: readonly Project[],
+    depth: number,
+    ancestorLines: readonly boolean[],
+    ancestorActive: readonly boolean[],
+  ): void => {
+    // At most one sibling in this list continues the active path downward
+    // (the path visits one child per level); everything before it is on the
+    // way there, it and everything after it is not.
+    const pathIndex = activeId ? list.findIndex((candidate) => activePath.has(candidate.id)) : -1;
+
+    list.forEach((project, index) => {
+      const children = childrenOf.get(project.id) ?? [];
+      const isLast = index === list.length - 1;
+      const continuationActive = pathIndex !== -1 && index < pathIndex;
+
+      nodes.push({
+        projectId: project.id,
+        depth,
+        hasChildren: children.length > 0,
+        isLast,
+        ancestorLines,
+        ancestorActive,
+        isOnActivePath: activePath.has(project.id),
+        continuationActive,
+      });
+
+      if (children.length && !collapsedIds.has(project.id)) {
+        const childAncestorLines = depth === 0 ? [] : [...ancestorLines, !isLast];
+        const childAncestorActive = depth === 0 ? [] : [...ancestorActive, continuationActive];
+        walk(children, depth + 1, childAncestorLines, childAncestorActive);
+      }
+    });
+  };
+
+  walk(roots, 0, [], []);
+  return nodes;
+}
+
 function childrenIndex(projects: readonly Project[]): ReadonlyMap<string, Project[]> {
   const index = new Map<string, Project[]>();
   for (const project of projects) {

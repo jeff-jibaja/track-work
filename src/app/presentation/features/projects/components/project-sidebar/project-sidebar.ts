@@ -10,6 +10,7 @@ import {
 import { ProjectSummary } from '../../../../../application/board.store';
 import { BackupStore } from '../../../../../application/backup.store';
 import { NotesStore } from '../../../../../application/notes.store';
+import { buildProjectTree } from '../../../../../domain/entities/project-tree.model';
 import { isFileNote } from '../../../../../domain/entities/project-note.model';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
 import { CountBadgeComponent } from '../../../../shared/ui/count-badge/count-badge';
@@ -21,7 +22,13 @@ import { unitLabel } from '../../../../shared/unit';
 import { SyncButtonComponent } from '../../../../shared/ui/sync-button/sync-button';
 import { CelebrationSettingsComponent } from '../celebration-settings/celebration-settings';
 
-/** One visible row of the tree: a summary plus its depth and expand state. */
+/** Deepest level the sidebar still draws its own indent/guides for; beyond
+ * this, nodes keep the same indent as the cap so deep trees don't push cards
+ * out of the panel. */
+const MAX_INDENT_DEPTH = 3;
+
+/** One visible row of the tree: a summary plus its depth, expand state and
+ * the shape data needed to draw explorer-style tree guides. */
 export interface ProjectTreeRow {
   readonly summary: ProjectSummary;
   readonly depth: number;
@@ -29,6 +36,25 @@ export interface ProjectTreeRow {
   readonly expanded: boolean;
   readonly noteCount: number;
   readonly fileCount: number;
+  /** Last child of its parent: closes with an elbow instead of a branch. */
+  readonly isLast: boolean;
+  /** For each ancestor level above the direct parent, whether that ancestor
+   * still has siblings below it (so its guide column keeps running through
+   * this row). Capped to what `MAX_INDENT_DEPTH` can draw. */
+  readonly ancestorLines: readonly boolean[];
+  /** Parallel to `ancestorLines`: whether this row's position in that
+   * ancestor's rail is still on the path to the active project. A rail is
+   * only "on the path" from its top down to the sibling that continues
+   * toward the active project — past that sibling it is muted, even though
+   * it is physically the same line. */
+  readonly ancestorActive: readonly boolean[];
+  /** This row is the active project or one of its ancestors: lights its own
+   * branch arm. */
+  readonly isOnActivePath: boolean;
+  /** The rail segment below this row's own branch point is on the path to
+   * the active project — true only for a sibling strictly before the one
+   * that continues the path, never for that sibling itself. */
+  readonly continuationActive: boolean;
 }
 
 export interface ProjectNotesRequest {
@@ -127,56 +153,56 @@ export class ProjectSidebarComponent {
     return totals;
   });
 
-  /** Depth-first rows of the tree, honouring the collapsed set. */
+  /** Depth-first rows of the tree, honouring the collapsed set. Tree shape
+   * (depth, last-child, ancestor guide columns, active path) is pure domain
+   * logic computed by `buildProjectTree`; this just attaches the per-project
+   * summary data the row also needs to render. */
   protected readonly rows = computed<readonly ProjectTreeRow[]>(() => {
     const summaries = this.projects();
     const counts = this.noteCounts();
     const byId = new Map(summaries.map((summary) => [summary.project.id, summary]));
-    const childrenOf = new Map<string, ProjectSummary[]>();
-    const roots: ProjectSummary[] = [];
-
-    for (const summary of summaries) {
-      const parent = summary.project.parentId;
-      const list = parent ? childrenOf.get(parent) : undefined;
-      if (parent && byId.has(parent)) {
-        if (list) {
-          list.push(summary);
-        } else {
-          childrenOf.set(parent, [summary]);
-        }
-      } else {
-        roots.push(summary);
-      }
-    }
-
+    const projects = summaries.map((summary) => summary.project);
+    const nodes = buildProjectTree(projects, this.collapsedIds(), this.activeId());
     const collapsed = this.collapsedIds();
+
     const rows: ProjectTreeRow[] = [];
-
-    const walk = (list: readonly ProjectSummary[], depth: number): void => {
-      for (const summary of list) {
-        const children = childrenOf.get(summary.project.id) ?? [];
-        const expanded = !collapsed.has(summary.project.id);
-        rows.push({
-          summary,
-          depth,
-          hasChildren: children.length > 0,
-          expanded,
-          noteCount: counts.get(summary.project.id)?.noteCount ?? 0,
-          fileCount: counts.get(summary.project.id)?.fileCount ?? 0,
-        });
-        if (children.length && expanded) {
-          walk(children, depth + 1);
-        }
+    for (const node of nodes) {
+      const summary = byId.get(node.projectId);
+      if (!summary) {
+        continue;
       }
-    };
-
-    walk(roots, 0);
+      rows.push({
+        summary,
+        depth: node.depth,
+        hasChildren: node.hasChildren,
+        expanded: !collapsed.has(node.projectId),
+        noteCount: counts.get(node.projectId)?.noteCount ?? 0,
+        fileCount: counts.get(node.projectId)?.fileCount ?? 0,
+        isLast: node.isLast,
+        ancestorLines: node.ancestorLines.slice(-(MAX_INDENT_DEPTH - 1)),
+        ancestorActive: node.ancestorActive.slice(-(MAX_INDENT_DEPTH - 1)),
+        isOnActivePath: node.isOnActivePath,
+        continuationActive: node.continuationActive,
+      });
+    }
     return rows;
   });
 
-  /** Keep deep hierarchies readable without progressively shrinking each row. */
+  /** Width of one tree-guide column, in rem. Shared by the padding that
+   * reserves room for the guides and the guides' own horizontal offsets. */
+  protected readonly indentRem = 0.9;
+
+  /** Visible indent levels for a row, capped so deep trees don't shrink the
+   * cards or push them out of the panel. */
+  protected levelsFor(depth: number): number {
+    return Math.min(Math.max(depth, 0), MAX_INDENT_DEPTH);
+  }
+
+  /** Left padding reserved for a row's indent + guides, in rem. Applied as
+   * padding (not margin) so every card keeps the panel's full width; the
+   * guides are drawn inside that padding. */
   protected treeIndent(depth: number): number {
-    return Math.min(Math.max(depth, 0), 3) * 0.32;
+    return this.levelsFor(depth) * this.indentRem;
   }
 
   /** HU-021: short unit of a project row (`pts` / `h`). */
