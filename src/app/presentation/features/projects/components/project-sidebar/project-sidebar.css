@@ -132,9 +132,7 @@
 
 .project--active {
   background: color-mix(in srgb, var(--accent) 9%, var(--glass));
-  box-shadow:
-    inset 3px 0 0 var(--accent),
-    0 10px 24px -18px color-mix(in srgb, var(--shadow) 50%, transparent);
+  box-shadow: 0 10px 24px -18px color-mix(in srgb, var(--shadow) 50%, transparent);
 }
 
 .project--dragging {
