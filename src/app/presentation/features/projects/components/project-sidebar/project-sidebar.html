@@ -185,6 +185,18 @@
     </ul>
   </div>
 
+  @if (dropHint(); as hint) {
+    <p
+      class="sidebar__drop-hint"
+      [class.sidebar__drop-hint--blocked]="hint.kind === 'blocked'"
+      role="status"
+    >
+      {{ hint.text }}
+    </p>
+  } @else if (failedDropHint(); as message) {
+    <p class="sidebar__drop-hint sidebar__drop-hint--blocked" role="status">{{ message }}</p>
+  }
+
   @if (draggingId()) {
     <div
       class="sidebar__root-drop"

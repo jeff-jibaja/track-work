@@ -14,12 +14,15 @@ import {
 } from '@angular/core';
 import { ProjectSummary } from '../../../../../application/board.store';
 import { BackupStore } from '../../../../../application/backup.store';
+import { formatIsoDate } from '../../../../../application/format/format-date';
 import { NotesStore } from '../../../../../application/notes.store';
 import {
   buildProjectTree,
+  ReparentRejection,
   validateReparent,
 } from '../../../../../domain/entities/project-tree.model';
 import { isFileNote } from '../../../../../domain/entities/project-note.model';
+import { Project } from '../../../../../domain/entities/project.model';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
 import { CountBadgeComponent } from '../../../../shared/ui/count-badge/count-badge';
 import { IconComponent } from '../../../../shared/ui/icon/icon';
@@ -67,6 +70,12 @@ export interface ProjectReparentRequest {
 
 /** Sentinel key for the drop zone that extracts a project to the root. */
 const ROOT_DROP_KEY = '__root__';
+
+/** Live explanation shown while dragging over a valid or blocked target. */
+interface DropHint {
+  readonly kind: 'valid' | 'blocked';
+  readonly text: string;
+}
 
 /**
  * Project navigation as an expandable tree. Selecting a project scopes the
@@ -116,7 +125,32 @@ export class ProjectSidebarComponent implements AfterViewInit {
   /** Highlighted drop target: a project id or `ROOT_DROP_KEY`. */
   protected readonly dropKey = signal<string | null>(null);
 
+  /** Why the row currently under the pointer rejects the dragged project. */
+  protected readonly blockedDropMessage = signal<string | null>(null);
+
+  /** Reason kept visible after an invalid drop attempt until the next drag. */
+  protected readonly failedDropHint = signal<string | null>(null);
+
   protected readonly rootDropKey = ROOT_DROP_KEY;
+
+  protected readonly dropHint = computed<DropHint | null>(() => {
+    const dragged = this.draggingProject();
+    if (!dragged) {
+      return null;
+    }
+    const key = this.dropKey();
+    if (key && key !== ROOT_DROP_KEY) {
+      const target = this.allProjects().find((project) => project.id === key);
+      if (target) {
+        return {
+          kind: 'valid',
+          text: `Drop to nest “${dragged.title}” inside “${target.title}”.`,
+        };
+      }
+    }
+    const blocked = this.blockedDropMessage();
+    return blocked ? { kind: 'blocked', text: blocked } : null;
+  });
 
   protected readonly allProjects = computed(() =>
     this.projects().map((summary) => summary.project),
@@ -385,6 +419,8 @@ export class ProjectSidebarComponent implements AfterViewInit {
   protected onDragStart(event: DragEvent, projectId: string): void {
     this.draggingId.set(projectId);
     this.dropKey.set(null);
+    this.blockedDropMessage.set(null);
+    this.failedDropHint.set(null);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', projectId);
@@ -392,32 +428,51 @@ export class ProjectSidebarComponent implements AfterViewInit {
   }
 
   protected onDragEnd(): void {
+    if (this.blockedDropMessage()) {
+      this.failedDropHint.set(this.blockedDropMessage());
+    }
     this.draggingId.set(null);
     this.dropKey.set(null);
+    this.blockedDropMessage.set(null);
   }
 
   /** Dragging over empty tree space clears any stale row highlight. */
   protected onTreeDragOver(): void {
-    if (this.draggingId() && this.dropKey() !== null) {
+    if (!this.draggingId()) {
+      return;
+    }
+    if (this.dropKey() !== null) {
       this.dropKey.set(null);
+    }
+    if (this.blockedDropMessage() !== null) {
+      this.blockedDropMessage.set(null);
     }
   }
 
   protected onDragOver(event: DragEvent, parentId: string | null): void {
-    if (!this.draggingId()) {
+    const projectId = this.draggingId();
+    if (!projectId) {
       return;
     }
     event.stopPropagation();
     const key = parentId ?? ROOT_DROP_KEY;
-    if (!this.validDropKeys().has(key)) {
+    const validation = validateReparent(this.allProjects(), projectId, parentId);
+    if (!validation.ok) {
       if (this.dropKey() !== null) {
         this.dropKey.set(null);
+      }
+      const message = this.describeBlockedDrop(projectId, parentId, validation.reason);
+      if (this.blockedDropMessage() !== message) {
+        this.blockedDropMessage.set(message);
       }
       return;
     }
     event.preventDefault();
     if (event.dataTransfer) {
       event.dataTransfer.dropEffect = 'move';
+    }
+    if (this.blockedDropMessage() !== null) {
+      this.blockedDropMessage.set(null);
     }
     if (this.dropKey() !== key) {
       this.dropKey.set(key);
@@ -430,18 +485,66 @@ export class ProjectSidebarComponent implements AfterViewInit {
     if (!projectId) {
       return;
     }
-    const key = parentId ?? ROOT_DROP_KEY;
-    const valid = this.validDropKeys().has(key);
+    const validation = validateReparent(this.allProjects(), projectId, parentId);
     this.draggingId.set(null);
     this.dropKey.set(null);
-    if (!valid) {
+    this.blockedDropMessage.set(null);
+    if (!validation.ok) {
+      this.failedDropHint.set(this.describeBlockedDrop(projectId, parentId, validation.reason));
       return;
     }
     event.preventDefault();
+    this.failedDropHint.set(null);
     if (parentId) {
       this.expand(parentId);
     }
     this.reparentRequested.emit({ projectId, parentId });
+  }
+
+  /** Human explanation for a rejected drop, including the date conflict. */
+  private describeBlockedDrop(
+    projectId: string,
+    parentId: string | null,
+    reason: ReparentRejection,
+  ): string {
+    const projects = this.allProjects();
+    const project = projects.find((candidate) => candidate.id === projectId);
+    if (!project) {
+      return 'That project cannot be moved there.';
+    }
+    if (!parentId) {
+      return reason === 'same-parent'
+        ? `“${project.title}” is already a top-level project.`
+        : `“${project.title}” cannot be moved to the root.`;
+    }
+
+    const parent = projects.find((candidate) => candidate.id === parentId);
+    if (!parent) {
+      return `“${project.title}” cannot be moved there because the destination no longer exists.`;
+    }
+    switch (reason) {
+      case 'same-parent':
+        return `“${project.title}” is already inside “${parent.title}”.`;
+      case 'cycle':
+        return `“${project.title}” cannot move inside its own subproject “${parent.title}”.`;
+      case 'outside-window':
+        return this.describeWindowConflict(project, parent);
+      default:
+        return `“${project.title}” cannot be moved inside “${parent.title}”.`;
+    }
+  }
+
+  private describeWindowConflict(project: Project, parent: Project): string {
+    if (!project.endDate) {
+      return `“${project.title}” needs an end date before it can become a subproject of “${parent.title}”.`;
+    }
+    const projectWindow = `${formatIsoDate(project.startDate)} to ${formatIsoDate(project.endDate)}`;
+    const parentWindow = `${formatIsoDate(parent.startDate)} to ${
+      parent.endDate ? formatIsoDate(parent.endDate) : 'open ended'
+    }`;
+    const conflict =
+      project.startDate < parent.startDate ? 'it starts before the parent' : 'it ends after the parent';
+    return `“${project.title}” (${projectWindow}) does not fit inside “${parent.title}” (${parentWindow}): ${conflict}. Edit its dates to fit the parent window.`;
   }
 
   /** Reads a backup file, confirms, and replaces the whole workspace. */

@@ -360,6 +360,22 @@
   line-height: 1.5;
 }
 
+.sidebar__drop-hint {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.sidebar__drop-hint--blocked {
+  border-color: var(--hair);
+  color: var(--ink-2);
+}
+
 .sidebar__root-drop {
   display: flex;
   min-height: 44px;

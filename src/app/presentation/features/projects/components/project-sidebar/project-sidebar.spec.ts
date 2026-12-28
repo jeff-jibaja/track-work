@@ -146,6 +146,29 @@ describe('ProjectSidebarComponent – reparent drag and dialog', () => {
     expect(emitted).toEqual([{ projectId: 'child', parentId: null }]);
   });
 
+  it('explains why a drop outside the parent window is rejected', () => {
+    const { component } = setup();
+    const sidebar = component as unknown as {
+      onDragStart(event: DragEvent, projectId: string): void;
+      onDragOver(event: DragEvent, parentId: string | null): void;
+      onDragEnd(): void;
+      dropHint(): { kind: string; text: string } | null;
+      failedDropHint(): string | null;
+    };
+
+    sidebar.onDragStart(dragEvent(), 'child');
+    sidebar.onDragOver(dragEvent(), 'late');
+    const hint = sidebar.dropHint();
+
+    expect(hint?.kind).toBe('blocked');
+    expect(hint?.text).toContain('does not fit inside');
+    expect(hint?.text).toContain('starts before the parent');
+    expect(hint?.text).toContain('Edit its dates');
+
+    sidebar.onDragEnd();
+    expect(sidebar.failedDropHint()).toContain('Edit its dates');
+  });
+
   it('opens the move dialog and emits its chosen destination', () => {
     const { component, emitted } = setup();
     const sidebar = component as unknown as {
