@@ -6,6 +6,7 @@ import {
   descendantIds,
   isContainer,
   subtreeIds,
+  validateReparent,
   wouldCreateCycle,
 } from './project-tree.model';
 
@@ -68,6 +69,84 @@ describe('project tree helpers', () => {
     ];
     expect(descendantIds(cyclic, 'a')).toEqual(['b']);
     expect(ancestorIds(cyclic, 'a')).toEqual(['b']);
+  });
+});
+
+describe('validateReparent', () => {
+  const windowed = (id: string, parentId: string | null, startDate: string, endDate: string | null): Project => ({
+    ...project(id, parentId),
+    startDate,
+    endDate,
+  });
+
+  const tree: readonly Project[] = [
+    windowed('root', null, '2026-01-01', '2026-12-31'),
+    windowed('mid', 'root', '2026-02-01', '2026-06-30'),
+    windowed('leaf', 'mid', '2026-02-01', '2026-03-31'),
+    windowed('wide', null, '2026-01-01', '2026-12-31'),
+    windowed('late', null, '2026-08-01', '2026-12-31'),
+    windowed('open', null, '2026-01-01', null),
+  ];
+
+  it('accepts a valid parent whose window contains the subproject', () => {
+    expect(validateReparent(tree, 'leaf', 'root')).toEqual({ ok: true });
+    expect(validateReparent(tree, 'leaf', 'open')).toEqual({ ok: true });
+    expect(validateReparent(tree, 'leaf', 'wide')).toEqual({ ok: true });
+  });
+
+  it('accepts extracting a subproject to the root', () => {
+    expect(validateReparent(tree, 'leaf', null)).toEqual({ ok: true });
+  });
+
+  it('rejects moving a project to the same parent', () => {
+    expect(validateReparent(tree, 'leaf', 'mid')).toEqual({
+      ok: false,
+      reason: 'same-parent',
+    });
+    expect(validateReparent(tree, 'root', null)).toEqual({
+      ok: false,
+      reason: 'same-parent',
+    });
+  });
+
+  it('rejects a parent outside the project date window or without an end date target', () => {
+    // leaf ends 2026-03-31, before late starts 2026-08-01.
+    expect(validateReparent(tree, 'leaf', 'late')).toEqual({
+      ok: false,
+      reason: 'outside-window',
+    });
+
+    const mustBeTimeboxed: readonly Project[] = [
+      project('leaf', null),
+      windowed('parent', null, '2026-01-01', '2026-12-31'),
+    ];
+    // leaf has an open end date, so it cannot become a subproject.
+    expect(validateReparent(mustBeTimeboxed, 'leaf', 'parent')).toEqual({
+      ok: false,
+      reason: 'outside-window',
+    });
+  });
+
+  it('rejects moving a project into itself or one of its descendants', () => {
+    expect(validateReparent(tree, 'root', 'root')).toEqual({
+      ok: false,
+      reason: 'cycle',
+    });
+    expect(validateReparent(tree, 'root', 'leaf')).toEqual({
+      ok: false,
+      reason: 'cycle',
+    });
+  });
+
+  it('rejects missing projects and unknown parents', () => {
+    expect(validateReparent(tree, 'ghost', 'root')).toEqual({
+      ok: false,
+      reason: 'project-missing',
+    });
+    expect(validateReparent(tree, 'leaf', 'ghost')).toEqual({
+      ok: false,
+      reason: 'parent-missing',
+    });
   });
 });
 

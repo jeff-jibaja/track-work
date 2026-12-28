@@ -143,7 +143,7 @@ export class ProjectsStore {
     this.state.set(next);
     this.repository.save(next);
 
-    const details = describeProjectUpdated(before, after);
+    const details = describeProjectUpdated(before, after, next);
     if (details.length) {
       this.activity.record({
         projectId,
@@ -154,6 +154,28 @@ export class ProjectsStore {
     }
 
     return true;
+  }
+
+  /**
+   * Moves a project under a new parent, or to the root when `parentId` is
+   * null, keeping its other fields untouched. Validation lives in the update
+   * use case: cycles, unknown parents and subprojects outside the new
+   * parent's date window are rejected and leave the workspace unchanged.
+   */
+  reparent(projectId: string, parentId: string | null): boolean {
+    const project = this.state().find((candidate) => candidate.id === projectId);
+    if (!project) {
+      return false;
+    }
+
+    return this.update(projectId, {
+      title: project.title,
+      description: project.description,
+      startDate: project.startDate,
+      endDate: project.endDate,
+      parentId,
+      measurement: project.measurement,
+    });
   }
 
   /**

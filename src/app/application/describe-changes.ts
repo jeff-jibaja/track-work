@@ -221,8 +221,26 @@ export function describeProjectCreated(
   return [...details, { label: 'Parent', from: '', to: parent?.title ?? 'Unknown project' }];
 }
 
-export function describeProjectUpdated(before: Project, after: Project): readonly ActivityDetail[] {
-  return describeChanges(before, after, PROJECT_FIELDS);
+export function describeProjectUpdated(
+  before: Project,
+  after: Project,
+  projects?: readonly Project[],
+): readonly ActivityDetail[] {
+  const details = [...describeChanges(before, after, PROJECT_FIELDS)];
+  if (before.parentId !== after.parentId) {
+    const titleOf = (projectId: string | null): string => {
+      if (!projectId) {
+        return '';
+      }
+      return projects?.find((project) => project.id === projectId)?.title ?? 'Unknown project';
+    };
+    details.push({
+      label: 'Parent',
+      from: titleOf(before.parentId),
+      to: titleOf(after.parentId),
+    });
+  }
+  return details;
 }
 
 /** Cascade summary written to the surviving ancestor when a project is deleted. */

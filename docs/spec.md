@@ -41,6 +41,7 @@ TrackWork es un **tablero de trabajo personal (kanban) para organizar el día a 
 - Barra lateral con lista de proyectos, porcentaje de avance, nº de tareas y puntos; proyecto activo persistido (`track-work-active-project`).
 - **Crear:** modal centrado. Título requerido; descripción opcional; fecha de inicio por defecto = hoy (editable); fecha de fin opcional. Validación: fin ≥ inicio.
 - **Editar:** mismo modal, precargado.
+- **Mover / re-parentar:** en la sidebar se puede arrastrar un proyecto sobre otro para anidarlo, o soltarlo en la zona raíz para extraerlo a proyecto independiente. Como alternativa accesible (teclado/táctil), cada fila tiene un botón **Move** que abre un modal con los destinos válidos. El dominio rechaza ciclos, destinos fuera de la ventana de fechas y mover al mismo padre; si el destino tiene tareas propias, se reutiliza el flujo de mover tareas antes de convertirlo en contenedor.
 - **Borrar proyecto:** fuera de alcance en esta iteración (decisión actual).
 - Al crear un proyecto pasa a ser el activo. La primera instalación siembra un proyecto demo ("Launch sprint", id `default`) con 7 tareas de ejemplo (24 pts, 29 % de avance).
 
@@ -191,7 +192,7 @@ En orden sugerido de impacto/esfuerzo:
 
 1. **Progreso ponderado por subtareas** ✅ hecho — `effectiveTask()` + `summarizeWorkspaceProgress()`; tarea con subtareas ignora su columna y solo puntúan subtareas `done`; si las subtareas suman 0 pts aplica la regla de columna. **Columnas en puntos efectivos** (2026-12-22) ✅ hecho — `summarizeWorkspaceProgress` acumula `effective.totalPoints` por columna en vez de `task.points`, así `points['todo'] + points['in-progress'] + points['done'] === totalPoints` siempre; `board.store.ts` alimenta las columnas desde ese mismo resultado. Cuando hay tareas en Done con subtareas sin terminar, `countDoneWithPendingSubtasks()` cuenta cuántas y el hero lo explica con un aviso discreto bajo la leyenda, en vez de dejar la cifra sin contexto.
 2. **Estados de subtarea** ✅ hecho — `status: todo / in-progress / blocked / done` (migración v1→v2 transparente en la misma clave de storage), selector en la fila, estilo ámbar para bloqueadas, actividad `subtask.completed` solo en transiciones de/ hacia `done`.
-2b. **Subproyectos/sprints** ✅ hecho (HU-012) — árbol por `parentId` con anidación ilimitada y ciclos bloqueados en dominio; tareas solo en hojas; notas y actividad consolidadas con origen; roll-up en hero/sidebar; schema SQLite v2 (`projects.parent_id`); flujo de movimiento de tareas al crear el primer subproyecto.
+2b. **Subproyectos/sprints** ✅ hecho (HU-012) — árbol por `parentId` con anidación ilimitada y ciclos bloqueados en dominio; tareas solo en hojas; notas y actividad consolidadas con origen; roll-up en hero/sidebar; schema SQLite v2 (`projects.parent_id`); flujo de movimiento de tareas al crear el primer subproyecto. **Re-parentado** ✅ hecho — `validateReparent()` + `ProjectsStore.reparent()`, drag & drop nativo en la sidebar y modal **Move** accesible; extraer a raíz con `parentId: null`; detalle `Parent` en actividad.
 3. **Borrado de proyecto con cascada** (`DeleteProjectUseCase` + confirmación en UI; limpia IndexedDB y actividad) (decisión §3.3).
 4. **Export/import JSON** de todo el workspace, incluidos los adjuntos — ✅ **hecho** (HU-010): export descarga JSON fechado con binarios en base64; import validado + reemplazo atómico.
 5. **i18n es/en** con Angular i18n en toda la UI (decisión §3.5).
@@ -220,4 +221,4 @@ En orden sugerido de impacto/esfuerzo:
 2. **Secretos y API keys en claro** en localStorage.
 3. **CORS:** las llamadas directas desde el navegador a OpenAI/Anthropic/OpenCode dependen de que el endpoint permita el origen; Ollama exige `OLLAMA_ORIGINS`.
 4. **Historial acotado a 300 entradas** por diseño (no es un log completo).
-5. **Drag & drop sin alternativa de teclado.**
+5. **Drag & drop de tareas sin alternativa de teclado.** El drag del árbol de proyectos sí tiene alternativa accesible mediante el botón/ modal **Move**.

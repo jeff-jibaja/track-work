@@ -6,7 +6,7 @@ import { SubtasksStore } from '../../../../application/subtasks.store';
 import { ProjectsStore } from '../../../../application/projects.store';
 import { ACCENT_STATUS } from '../../../../domain/entities/board-column.model';
 import { Project, ProjectDraft } from '../../../../domain/entities/project.model';
-import { isContainer } from '../../../../domain/entities/project-tree.model';
+import { isContainer, validateReparent } from '../../../../domain/entities/project-tree.model';
 import {
   DEFAULT_TASK_POINTS,
   Task,
@@ -26,6 +26,7 @@ import {
 } from '../../projects/components/project-hub-modal/project-hub-modal';
 import {
   ProjectNotesRequest,
+  ProjectReparentRequest,
   ProjectSidebarComponent,
 } from '../../projects/components/project-sidebar/project-sidebar';
 import { TaskDetailModalComponent } from '../../subtasks/components/task-detail-modal/task-detail-modal';
@@ -49,8 +50,10 @@ interface ProjectFormState {
   readonly parentId: string | null;
 }
 
-/** The pending "first subproject" flow: where to move the parent's tasks. */
+/** The pending task move before a project becomes a container. */
 interface PendingMove {
+  /** `create`: first subproject just created; `reparent`: dragged into place. */
+  readonly mode: 'create' | 'reparent';
   readonly source: Project;
   readonly created: Project;
 }
@@ -211,7 +214,12 @@ export class BoardPage {
 
     const all = this.projects.projects();
     const leaves = all.filter((project) => !isContainer(all, project.id));
-    return [pending.created, ...leaves.filter((project) => project.id !== pending.created.id)];
+    const others = leaves.filter(
+      (project) => project.id !== pending.created.id && project.id !== pending.source.id,
+    );
+    return leaves.some((project) => project.id === pending.created.id)
+      ? [pending.created, ...others]
+      : others;
   });
 
   protected readonly detailTask = computed(() => {
@@ -262,7 +270,7 @@ export class BoardPage {
       if (parentId) {
         const parent = this.projects.projects().find((project) => project.id === parentId);
         if (parent && this.store.taskIdsOf(parent.id).length > 0) {
-          this.pendingMove.set({ source: parent, created });
+          this.pendingMove.set({ mode: 'create', source: parent, created });
         }
       }
       return;
@@ -276,24 +284,66 @@ export class BoardPage {
     }
   }
 
+  /**
+   * Drag or move-dialog request: nests a project under another one, extracts
+   * it to the root, or starts the task-move flow when the destination still
+   * holds its own tasks and would become a container.
+   */
+  protected requestReparent(request: ProjectReparentRequest): void {
+    const projects = this.projects.projects();
+    if (!validateReparent(projects, request.projectId, request.parentId).ok) {
+      return;
+    }
+
+    const moved = projects.find((project) => project.id === request.projectId);
+    if (!moved) {
+      return;
+    }
+    if (!request.parentId) {
+      this.projects.reparent(moved.id, null);
+      return;
+    }
+
+    const parent = projects.find((project) => project.id === request.parentId);
+    if (!parent) {
+      return;
+    }
+    if (this.store.taskIdsOf(parent.id).length > 0) {
+      this.pendingMove.set({ mode: 'reparent', source: parent, created: moved });
+      return;
+    }
+    this.projects.reparent(moved.id, parent.id);
+  }
+
   protected confirmMove(destinationId: string): void {
     const pending = this.pendingMove();
     if (!pending) {
       return;
     }
 
-    this.store.moveTasksToProject(this.store.taskIdsOf(pending.source.id), destinationId);
+    if (pending.mode === 'reparent') {
+      if (!this.projects.reparent(pending.created.id, pending.source.id)) {
+        this.pendingMove.set(null);
+        return;
+      }
+    }
+    const taskIds = this.store.taskIdsOf(pending.source.id);
+    if (taskIds.length) {
+      this.store.moveTasksToProject(taskIds, destinationId);
+    }
     this.pendingMove.set(null);
   }
 
-  /** Cancels the flow by rolling the just-created subproject back. */
+  /** Cancels the flow: rolls a just-created subproject back, or drops the move. */
   protected cancelMove(): void {
     const pending = this.pendingMove();
     if (!pending) {
       return;
     }
 
-    this.projects.discard(pending.created.id);
+    if (pending.mode === 'create') {
+      this.projects.discard(pending.created.id);
+    }
     this.pendingMove.set(null);
   }
 

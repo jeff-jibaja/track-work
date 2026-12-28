@@ -5,7 +5,7 @@
  * acyclic graph and guard against malformed data by terminating on repeats.
  */
 
-import { Project } from './project.model';
+import { isValidSubprojectWindow, Project } from './project.model';
 
 /** Ids of every descendant of `projectId` (children, grandchildren, …). */
 export function descendantIds(
@@ -80,6 +80,56 @@ export function wouldCreateCycle(
   }
 
   return projectId === parentId || descendantIds(projects, projectId).includes(parentId);
+}
+
+/** Why a project cannot be moved under a different parent (or to the root). */
+export type ReparentRejection =
+  | 'project-missing'
+  | 'parent-missing'
+  | 'same-parent'
+  | 'cycle'
+  | 'outside-window';
+
+export type ReparentValidation =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: ReparentRejection };
+
+/**
+ * Validates moving an existing project to a new parent (or to the root when
+ * `parentId` is null) without changing its own fields. Mirrors the rules of
+ * the update use case: the target must exist, cannot be the project itself or
+ * one of its descendants, and a non-root destination must contain the
+ * project's current date window. Re-parenting to the current parent is a
+ * no-op and reported as `same-parent`.
+ */
+export function validateReparent(
+  projects: readonly Project[],
+  projectId: string,
+  parentId: string | null,
+): ReparentValidation {
+  const project = projects.find((candidate) => candidate.id === projectId);
+  if (!project) {
+    return { ok: false, reason: 'project-missing' };
+  }
+  if (project.parentId === parentId) {
+    return { ok: false, reason: 'same-parent' };
+  }
+  if (parentId === null) {
+    return { ok: true };
+  }
+
+  const parent = projects.find((candidate) => candidate.id === parentId);
+  if (!parent) {
+    return { ok: false, reason: 'parent-missing' };
+  }
+  if (wouldCreateCycle(projects, projectId, parentId)) {
+    return { ok: false, reason: 'cycle' };
+  }
+  if (!isValidSubprojectWindow(parent, project)) {
+    return { ok: false, reason: 'outside-window' };
+  }
+
+  return { ok: true };
 }
 
 /** Subtree scope of a project: itself plus every descendant id. */

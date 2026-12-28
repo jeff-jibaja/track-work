@@ -131,6 +131,30 @@ describe('describeChanges', () => {
     ]);
   });
 
+  it('describes a parent change with project titles', () => {
+    const projects = [
+      project({ id: 'p1', title: 'Root' }),
+      project({ id: 'p2', title: 'Child', parentId: 'p1' }),
+      project({ id: 'p3', title: 'Other', parentId: null }),
+    ];
+
+    expect(
+      describeProjectUpdated(
+        project({ id: 'p2', title: 'Child', parentId: 'p1' }),
+        project({ id: 'p2', title: 'Child', parentId: 'p3' }),
+        projects,
+      ),
+    ).toEqual([{ label: 'Parent', from: 'Root', to: 'Other' }]);
+
+    expect(
+      describeProjectUpdated(
+        project({ id: 'p2', title: 'Child', parentId: 'p1' }),
+        project({ id: 'p2', title: 'Child', parentId: null }),
+        projects,
+      ),
+    ).toEqual([{ label: 'Parent', from: 'Root', to: '' }]);
+  });
+
   it('describes a created subtask with category and dates', () => {
     expect(
       byLabel(

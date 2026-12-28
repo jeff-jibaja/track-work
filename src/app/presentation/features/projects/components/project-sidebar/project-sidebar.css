@@ -137,6 +137,16 @@
     0 10px 24px -18px color-mix(in srgb, var(--shadow) 50%, transparent);
 }
 
+.project--dragging {
+  opacity: 0.45;
+}
+
+.project--drop-target {
+  background: color-mix(in srgb, var(--accent) 12%, var(--glass));
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
 .project__toggle,
 .project__toggle-spacer {
   flex: none;
@@ -321,6 +331,7 @@
 }
 
 .project__sub,
+.project__move,
 .project__delete {
   flex: none;
   width: 28px;
@@ -331,6 +342,8 @@
 
 .project:hover .project__sub,
 .project--active .project__sub,
+.project:hover .project__move,
+.project--active .project__move,
 .project:hover .project__delete,
 .project--active .project__delete {
   opacity: 1;
@@ -345,6 +358,32 @@
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.sidebar__root-drop {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px dashed color-mix(in srgb, var(--ink) 24%, transparent);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  transition: 0.18s var(--ease);
+}
+
+.sidebar__root-drop--active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--glass));
+  color: var(--ink);
+}
+
+.sidebar__root-drop--blocked {
+  border-style: solid;
+  opacity: 0.72;
 }
 
 .sidebar__footer {

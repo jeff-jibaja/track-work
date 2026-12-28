@@ -1,0 +1,72 @@
+.move {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.move__copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.move__options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(46vh, 320px);
+  overflow-y: auto;
+}
+
+.move__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.move__option:has(input:checked) {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--tint) 4%, transparent);
+}
+
+.move__option input {
+  accent-color: var(--ink);
+}
+
+.move__option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.move__option-title {
+  overflow-wrap: anywhere;
+}
+
+.move__option-hint {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.move__empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--hair);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.move__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

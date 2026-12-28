@@ -15,7 +15,10 @@ import {
 import { ProjectSummary } from '../../../../../application/board.store';
 import { BackupStore } from '../../../../../application/backup.store';
 import { NotesStore } from '../../../../../application/notes.store';
-import { buildProjectTree } from '../../../../../domain/entities/project-tree.model';
+import {
+  buildProjectTree,
+  validateReparent,
+} from '../../../../../domain/entities/project-tree.model';
 import { isFileNote } from '../../../../../domain/entities/project-note.model';
 import { ButtonComponent } from '../../../../shared/ui/button/button';
 import { CountBadgeComponent } from '../../../../shared/ui/count-badge/count-badge';
@@ -26,6 +29,7 @@ import { PointsPipe } from '../../../../shared/pipes/points.pipe';
 import { unitLabel } from '../../../../shared/unit';
 import { SyncButtonComponent } from '../../../../shared/ui/sync-button/sync-button';
 import { CelebrationSettingsComponent } from '../celebration-settings/celebration-settings';
+import { MoveProjectModalComponent } from '../move-project-modal/move-project-modal';
 import {
   BRANCH_PALETTE,
   GRAPH_NODE_GAP,
@@ -55,6 +59,15 @@ export interface ProjectNotesRequest {
   readonly filter: 'all' | 'files';
 }
 
+/** A request to move a project under a new parent, or to the root (`null`). */
+export interface ProjectReparentRequest {
+  readonly projectId: string;
+  readonly parentId: string | null;
+}
+
+/** Sentinel key for the drop zone that extracts a project to the root. */
+const ROOT_DROP_KEY = '__root__';
+
 /**
  * Project navigation as an expandable tree. Selecting a project scopes the
  * board; containers roll their progress up from their descendants.
@@ -70,6 +83,7 @@ export interface ProjectNotesRequest {
     IconButtonComponent,
     SyncButtonComponent,
     CelebrationSettingsComponent,
+    MoveProjectModalComponent,
     PointsPipe,
   ],
   styleUrl: './project-sidebar.css',
@@ -85,12 +99,62 @@ export class ProjectSidebarComponent implements AfterViewInit {
   readonly deleteRequested = output<string>();
   readonly settingsRequested = output<void>();
   readonly notesRequested = output<ProjectNotesRequest>();
+  readonly reparentRequested = output<ProjectReparentRequest>();
 
   private readonly notesStore = inject(NotesStore);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Ids the user explicitly collapsed; nodes start expanded. */
   private readonly collapsedIds = signal<ReadonlySet<string>>(new Set());
+
+  /** Project whose keyboard/touch move dialog is open. */
+  protected readonly movingProjectId = signal<string | null>(null);
+
+  /** Project currently being dragged in the tree. */
+  protected readonly draggingId = signal<string | null>(null);
+
+  /** Highlighted drop target: a project id or `ROOT_DROP_KEY`. */
+  protected readonly dropKey = signal<string | null>(null);
+
+  protected readonly rootDropKey = ROOT_DROP_KEY;
+
+  protected readonly allProjects = computed(() =>
+    this.projects().map((summary) => summary.project),
+  );
+
+  protected readonly movingProject = computed(() => {
+    const projectId = this.movingProjectId();
+    return projectId
+      ? (this.allProjects().find((project) => project.id === projectId) ?? null)
+      : null;
+  });
+
+  protected readonly draggingProject = computed(() => {
+    const projectId = this.draggingId();
+    return projectId
+      ? (this.allProjects().find((project) => project.id === projectId) ?? null)
+      : null;
+  });
+
+  /** Every parent that would validly accept the dragged project, plus root. */
+  protected readonly validDropKeys = computed<ReadonlySet<string>>(() => {
+    const projectId = this.draggingId();
+    if (!projectId) {
+      return new Set<string>();
+    }
+
+    const projects = this.allProjects();
+    const keys = new Set<string>();
+    if (validateReparent(projects, projectId, null).ok) {
+      keys.add(ROOT_DROP_KEY);
+    }
+    for (const target of projects) {
+      if (validateReparent(projects, projectId, target.id).ok) {
+        keys.add(target.id);
+      }
+    }
+    return keys;
+  });
 
   /** Tree SVG overlay: measured row centers + generated branch paths. */
   protected readonly graph = signal<SidebarGraph>({
@@ -291,6 +355,93 @@ export class ProjectSidebarComponent implements AfterViewInit {
       collapsed.add(projectId);
     }
     this.collapsedIds.set(collapsed);
+  }
+
+  private expand(projectId: string): void {
+    if (!this.collapsedIds().has(projectId)) {
+      return;
+    }
+    const next = new Set(this.collapsedIds());
+    next.delete(projectId);
+    this.collapsedIds.set(next);
+  }
+
+  protected openMoveDialog(projectId: string): void {
+    this.movingProjectId.set(projectId);
+  }
+
+  protected requestMove(parentId: string | null): void {
+    const projectId = this.movingProjectId();
+    if (!projectId) {
+      return;
+    }
+    if (parentId) {
+      this.expand(parentId);
+    }
+    this.movingProjectId.set(null);
+    this.reparentRequested.emit({ projectId, parentId });
+  }
+
+  protected onDragStart(event: DragEvent, projectId: string): void {
+    this.draggingId.set(projectId);
+    this.dropKey.set(null);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', projectId);
+    }
+  }
+
+  protected onDragEnd(): void {
+    this.draggingId.set(null);
+    this.dropKey.set(null);
+  }
+
+  /** Dragging over empty tree space clears any stale row highlight. */
+  protected onTreeDragOver(): void {
+    if (this.draggingId() && this.dropKey() !== null) {
+      this.dropKey.set(null);
+    }
+  }
+
+  protected onDragOver(event: DragEvent, parentId: string | null): void {
+    if (!this.draggingId()) {
+      return;
+    }
+    event.stopPropagation();
+    const key = parentId ?? ROOT_DROP_KEY;
+    if (!this.validDropKeys().has(key)) {
+      if (this.dropKey() !== null) {
+        this.dropKey.set(null);
+      }
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    if (this.dropKey() !== key) {
+      this.dropKey.set(key);
+    }
+  }
+
+  protected onDrop(event: DragEvent, parentId: string | null): void {
+    event.stopPropagation();
+    const projectId = this.draggingId();
+    if (!projectId) {
+      return;
+    }
+    const key = parentId ?? ROOT_DROP_KEY;
+    const valid = this.validDropKeys().has(key);
+    this.draggingId.set(null);
+    this.dropKey.set(null);
+    if (!valid) {
+      return;
+    }
+    event.preventDefault();
+    if (parentId) {
+      this.expand(parentId);
+    }
+    this.reparentRequested.emit({ projectId, parentId });
   }
 
   /** Reads a backup file, confirms, and replaces the whole workspace. */

@@ -7,7 +7,7 @@
     <app-count-badge [value]="projects().length" label="projects" />
   </header>
 
-  <div class="sidebar__tree" #tree>
+  <div class="sidebar__tree" #tree (dragover)="onTreeDragOver()">
     <svg
       class="sidebar__graph"
       aria-hidden="true"
@@ -43,11 +43,18 @@
       @for (row of rows(); track row.summary.project.id) {
         <li
           class="project"
+          draggable="true"
           [attr.data-project-id]="row.summary.project.id"
           [class.project--active]="row.isActive"
           [class.project--ancestor]="row.isOnActivePath && !row.isActive"
+          [class.project--dragging]="draggingId() === row.summary.project.id"
+          [class.project--drop-target]="dropKey() === row.summary.project.id"
           [style.--node-x.px]="nodeX(row.depth)"
           [style.--node-gap.px]="nodeGap"
+          (dragstart)="onDragStart($event, row.summary.project.id)"
+          (dragend)="onDragEnd()"
+          (dragover)="onDragOver($event, row.summary.project.id)"
+          (drop)="onDrop($event, row.summary.project.id)"
         >
           <div class="project__top">
             @if (row.hasChildren) {
@@ -157,6 +164,13 @@
               ></button>
               <button
                 appIconButton
+                icon="move"
+                [label]="'Move ' + row.summary.project.title"
+                class="project__move"
+                (click)="openMoveDialog(row.summary.project.id)"
+              ></button>
+              <button
+                appIconButton
                 icon="trash"
                 [label]="'Delete ' + row.summary.project.title"
                 class="project__delete"
@@ -170,6 +184,22 @@
       }
     </ul>
   </div>
+
+  @if (draggingId()) {
+    <div
+      class="sidebar__root-drop"
+      [class.sidebar__root-drop--active]="dropKey() === rootDropKey"
+      [class.sidebar__root-drop--blocked]="!validDropKeys().has(rootDropKey)"
+      (dragover)="onDragOver($event, null)"
+      (drop)="onDrop($event, null)"
+    >
+      @if (validDropKeys().has(rootDropKey)) {
+        <span>Drop here to make it an independent project</span>
+      } @else {
+        <span>{{ draggingProject()?.title }} is already a top-level project</span>
+      }
+    </div>
+  }
 
   <footer class="sidebar__footer">
     <app-sync-button class="sidebar__sync" />
@@ -201,4 +231,13 @@
       <p class="sidebar__status" role="status">{{ status }}</p>
     }
   </footer>
+
+  @if (movingProject(); as project) {
+    <app-move-project-modal
+      [project]="project"
+      [projects]="allProjects()"
+      (moveRequested)="requestMove($event)"
+      (closed)="movingProjectId.set(null)"
+    />
+  }
 </nav>

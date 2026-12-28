@@ -20,34 +20,55 @@ import { ModalComponent } from '../../../../shared/ui/modal/modal';
     >
       <div class="move">
         <p class="move__copy">
-          “{{ source().title }}” now has a subproject, so it becomes a container and
-          cannot hold tasks directly. Choose where to move its
-          {{ taskCount() === 1 ? 'task' : taskCount() + ' tasks' }}.
+          @if (mode() === 'reparent') {
+            Moving “{{ created().title }}” inside “{{ source().title }}” makes
+            “{{ source().title }}” a container, so it cannot hold tasks directly. Choose where to
+            move its {{ taskCount() === 1 ? 'task' : taskCount() + ' tasks' }}.
+          } @else {
+            “{{ source().title }}” now has a subproject, so it becomes a container and
+            cannot hold tasks directly. Choose where to move its
+            {{ taskCount() === 1 ? 'task' : taskCount() + ' tasks' }}.
+          }
         </p>
 
-        <div class="move__options" role="radiogroup" aria-label="Destination project">
-          @for (destination of destinations(); track destination.id) {
-            <label class="move__option">
-              <input
-                type="radio"
-                name="move-destination"
-                [value]="destination.id"
-                [checked]="destinationId() === destination.id"
-                (change)="choose(destination.id)"
-              />
-              <span>{{ destination.title }}</span>
-              @if (destination.id === created().id) {
-                <span class="move__tag">new subproject</span>
-              }
-            </label>
-          }
-        </div>
+        @if (destinations().length) {
+          <div class="move__options" role="radiogroup" aria-label="Destination project">
+            @for (destination of destinations(); track destination.id) {
+              <label class="move__option">
+                <input
+                  type="radio"
+                  name="move-destination"
+                  [value]="destination.id"
+                  [checked]="destinationId() === destination.id"
+                  (change)="choose(destination.id)"
+                />
+                <span>{{ destination.title }}</span>
+                @if (destination.id === created().id) {
+                  <span class="move__tag">
+                    {{ mode() === 'reparent' ? 'moved subproject' : 'new subproject' }}
+                  </span>
+                }
+              </label>
+            }
+          </div>
+        } @else {
+          <p class="move__empty" role="status">
+            No leaf project is available to receive these tasks. Create a project or subproject
+            first, then try again.
+          </p>
+        }
 
         <footer class="move__actions">
           <button appButton variant="ghost" type="button" (click)="cancelRequested.emit()">
-            Cancel creation
+            {{ mode() === 'reparent' ? 'Cancel' : 'Cancel creation' }}
           </button>
-          <button appButton variant="dark" type="button" (click)="confirm()">
+          <button
+            appButton
+            variant="dark"
+            type="button"
+            [disabled]="!destinations().length"
+            (click)="confirm()"
+          >
             Move {{ taskCount() === 1 ? 'task' : 'tasks' }}
           </button>
         </footer>
@@ -56,9 +77,11 @@ import { ModalComponent } from '../../../../shared/ui/modal/modal';
   `,
 })
 export class MoveTasksModalComponent {
-  /** Project that just became a container. */
+  /** `reparent` means the subproject already existed and was dragged in. */
+  readonly mode = input<'create' | 'reparent'>('create');
+  /** Project that just became (or is about to become) a container. */
   readonly source = input.required<Project>();
-  /** The freshly created subproject. */
+  /** The freshly created or moved-in subproject. */
   readonly created = input.required<Project>();
   /** Candidate destinations (leaf projects), new subproject first. */
   readonly destinations = input.required<readonly Project[]>();

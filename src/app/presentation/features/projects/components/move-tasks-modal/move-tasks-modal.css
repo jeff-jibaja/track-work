@@ -17,6 +17,16 @@
   gap: 6px;
 }
 
+.move__empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--hair);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .move__option {
   display: flex;
   align-items: center;

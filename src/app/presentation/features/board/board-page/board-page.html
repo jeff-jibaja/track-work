@@ -7,6 +7,7 @@
       (createRequested)="openCreateProject()"
       (subprojectRequested)="openCreateSubproject($event)"
       (notesRequested)="openProjectNotes($event)"
+      (reparentRequested)="requestReparent($event)"
       (deleteRequested)="requestDeleteProject($event)"
       (settingsRequested)="aiSettingsOpen.set(true)"
     />
@@ -129,6 +130,7 @@
 
 @if (pendingMove(); as move) {
   <app-move-tasks-modal
+    [mode]="move.mode"
     [source]="move.source"
     [created]="move.created"
     [destinations]="moveDestinations()"
